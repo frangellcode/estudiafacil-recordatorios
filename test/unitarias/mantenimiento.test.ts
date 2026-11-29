@@ -104,3 +104,14 @@ describe("MT-02 · Pruebas para los mutantes vivos de la Unidad IV", () => {
     assert.equal(repo.escrituras, antes);
   });
 });
+
+// ======================================================================
+describe("MT-03 · Rama pendiente de cobertura", () => {
+  it("MT-03.1 un canal que lanza un valor que no es Error (un texto) también deja su motivo", async () => {
+    const lanzaTexto = new CanalEspia("push");
+    lanzaTexto.enviar = async () => { throw "503 Service Unavailable"; };
+    const { p } = crear([lanzaTexto]);
+    const r = await p.programarAviso(10, 1, "Tarea", fechaLimite);
+    assert.equal((await p.enviarAviso(r, ana)).detalle, "push: 503 Service Unavailable");
+  });
+});
