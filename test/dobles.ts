@@ -14,10 +14,12 @@ export class RepoMemoria implements RepositorioRecordatorios {
   datos = new Map<number, Recordatorio>();
   private secuencia = 0;
   fallarAlGuardar = false;
+  escrituras = 0; // Unidad V: cuenta los UPDATE/INSERT para detectar escrituras innecesarias
 
   async nuevoId() { return ++this.secuencia; }
   async guardar(r: Recordatorio) {
     if (this.fallarAlGuardar) throw new Error("PostgreSQL: conexión perdida");
+    this.escrituras++;
     this.datos.set(r.idRecordatorio, r);
   }
   async buscar(id: number) { return this.datos.get(id); }
@@ -68,22 +70,26 @@ export class CorreoFalso implements ServicioCorreo {
   }
 }
 
+type Comportamiento = "ok" | "error" | "rechaza" | "rechazaSinDetalle";
+
 /** Canal configurable para las pruebas unitarias del contexto (Programador). */
 export class CanalEspia implements CanalNotificacion {
   readonly nombre: string;
   llamadas = 0;
+  consultasDisponibilidad = 0;
   private disponible: boolean;
-  private comportamiento: "ok" | "error" | "rechaza";
-  constructor(nombre: string, disponible = true, comportamiento: "ok" | "error" | "rechaza" = "ok") {
+  private comportamiento: Comportamiento;
+  constructor(nombre: string, disponible = true, comportamiento: Comportamiento = "ok") {
     this.nombre = nombre;
     this.disponible = disponible;
     this.comportamiento = comportamiento;
   }
-  estaDisponible(_u: Usuario) { return this.disponible; }
+  estaDisponible(_u: Usuario) { this.consultasDisponibilidad++; return this.disponible; }
   async enviar(_r: Recordatorio, _u: Usuario): Promise<ResultadoEnvio> {
     this.llamadas++;
     if (this.comportamiento === "error") throw new Error(`${this.nombre} lanzó una excepción`);
     if (this.comportamiento === "rechaza") return { exito: false, canal: this.nombre, detalle: "destinatario rechazado" };
+    if (this.comportamiento === "rechazaSinDetalle") return { exito: false, canal: this.nombre };
     return { exito: true, canal: this.nombre };
   }
 }

@@ -114,7 +114,7 @@ async function medir(nombre: string, n: number, lat: Latencias, concurrencia = 1
   return { total, porMin };
 }
 
-console.log(`=== Prueba de carga del cron · v0.2.1 · Node ${process.version} · ${new Date().toISOString()} ===`);
+console.log(`=== Prueba de carga del cron · v0.2.2 · Node ${process.version} · ${new Date().toISOString()} ===`);
 console.log("Latencias simuladas (escenario realista): BD 2 ms por consulta, FCM 50 ms, bandeja 3 ms, SMTP 200 ms\n");
 
 console.log("E1. Costo propio del componente (servicios con latencia 0)");

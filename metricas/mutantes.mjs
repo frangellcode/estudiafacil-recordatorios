@@ -4,6 +4,7 @@
 // Complementa la cobertura: mide si las pruebas DETECTAN errores, no solo si ejecutan líneas.
 //
 // Uso: node metricas/mutantes.mjs
+// Unidad V: los fragmentos M07, M09 y M10 se ajustaron al código refactorizado (mismo defecto).
 
 import { cpSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,10 +19,10 @@ const mutantes = [
   ["M04", P, "fechaLimite.getTime() - horasAntes * MS_POR_HORA", "fechaLimite.getTime() + horasAntes * MS_POR_HORA", "aviso calculado después del vencimiento"],
   ["M05", P, "if (!r || r.enviado) return false;", "if (!r) return false;", "se puede cancelar un aviso ya enviado"],
   ["M06", P, "    if (r.cancelado) return true;\n", "", "cancelar dos veces reescribe el registro"],
-  ["M07", P, 'if (recordatorio.cancelado) return { exito: false, canal: "ninguno", detalle: "recordatorio cancelado" };', "", "se envía un aviso cancelado"],
+  ["M07", P, 'if (r.cancelado) return "recordatorio cancelado";', "", "se envía un aviso cancelado"],
   ["M08", P, "if (!canal.estaDisponible(usuario)) continue;", "", "no se respeta la disponibilidad del canal"],
-  ["M09", P, "return { ...resultado, detalle: `entregado, pero no se pudo guardar el estado: ${mensajeError(error)}` };", "continue;", "fallo de BD vuelve a duplicar avisos (NC-06)"],
-  ["M10", P, 'fallos.push(`${canal.nombre}: ${resultado.detalle ?? "rechazado"}`); // NC-10', "", "se pierde el motivo de un rechazo"],
+  ["M09", P, "return { ...resultado, detalle: `entregado, pero no se pudo guardar el estado: ${mensajeError(error)}` };", "recordatorio.enviado = false; return sinEnvio(mensajeError(error));", "fallo de BD vuelve a duplicar avisos (NC-06)"],
+  ["M10", P, "      fallos.push(intento);\n", "", "se pierde el motivo de un rechazo"],
   ["M11", P, '${resultado.detalle ?? "rechazado"}', '${resultado.detalle ?? ""}', "rechazo sin detalle queda sin motivo"],
   ["M12", P, "    r.enviado = false;\n    r.canalUsado = undefined;", "    r.canalUsado = undefined;", "reprogramar no reactiva un aviso enviado"],
   ["M13", P, "horasAntes ?? r.horasAntes", "horasAntes ?? 24", "reprogramar ignora la anticipación guardada"],
@@ -35,7 +36,8 @@ const mutantes = [
 const base = process.cwd();
 let muertos = 0;
 const vivos = [];
-console.log(`=== Análisis de mutantes · v0.2.1 · ${new Date().toISOString()} ===\n`);
+const version = JSON.parse(readFileSync("package.json", "utf8")).version;
+console.log(`=== Análisis de mutantes · v${version} · ${new Date().toISOString()} ===\n`);
 for (const [id, archivo, original, mutado, descripcion] of mutantes) {
   const dir = mkdtempSync(join(tmpdir(), "mut-"));
   cpSync(base, dir, { recursive: true, filter: (s) => !s.includes("node_modules") });
