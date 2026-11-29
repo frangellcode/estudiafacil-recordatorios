@@ -22,14 +22,29 @@ export const HORAS_ANTES_MAX = 168; // una semana
 
 const mensajeError = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** NC-01: valida los datos antes de crear o reprogramar un aviso. */
+/**
+ * NC-01: valida los datos antes de crear o reprogramar un aviso.
+ * Unidad V (A3): la condición compuesta se descompuso en una regla por dato.
+ */
 function validarDatos(tituloTarea: string, fechaLimite: Date, horasAntes: number): void {
+  validarTitulo(tituloTarea);
+  validarFecha(fechaLimite);
+  validarHoras(horasAntes);
+}
+
+function validarTitulo(tituloTarea: string): void {
   if (typeof tituloTarea !== "string" || tituloTarea.trim() === "") {
     throw new Error("El título de la tarea es obligatorio");
   }
+}
+
+function validarFecha(fechaLimite: Date): void {
   if (!(fechaLimite instanceof Date) || Number.isNaN(fechaLimite.getTime())) {
     throw new Error("La fecha límite no es una fecha válida");
   }
+}
+
+function validarHoras(horasAntes: number): void {
   if (!Number.isInteger(horasAntes) || horasAntes < 1 || horasAntes > HORAS_ANTES_MAX) {
     throw new Error(`Las horas de anticipación deben ser un entero entre 1 y ${HORAS_ANTES_MAX}`);
   }
@@ -38,6 +53,34 @@ function validarDatos(tituloTarea: string, fechaLimite: Date, horasAntes: number
 /** NC-02: "1 hora" en singular. */
 const armarMensaje = (titulo: string, horas: number) =>
   `"${titulo.trim()}" vence en ${horas} ${horas === 1 ? "hora" : "horas"}`;
+
+/** Resultado de un aviso que no salió por ningún canal. */
+const sinEnvio = (detalle: string): ResultadoEnvio => ({ exito: false, canal: "ninguno", detalle });
+
+/** NC-05: motivo por el que un aviso no debe salir, o undefined si se puede enviar. */
+function motivoBloqueo(r: Recordatorio): string | undefined {
+  if (r.cancelado) return "recordatorio cancelado";
+  if (r.enviado) return "recordatorio ya enviado";
+  return undefined;
+}
+
+/** Entrega por un canal: devuelve su resultado si tuvo éxito o el motivo del fallo (NC-10). */
+async function intentarCanal(
+  canal: CanalNotificacion, recordatorio: Recordatorio, usuario: Usuario,
+): Promise<ResultadoEnvio | string> {
+  try {
+    const resultado = await canal.enviar(recordatorio, usuario);
+    return resultado.exito ? resultado : `${canal.nombre}: ${resultado.detalle ?? "rechazado"}`;
+  } catch (error) {
+    return `${canal.nombre}: ${mensajeError(error)}`;
+  }
+}
+
+/** Lo que dejó el recorrido por los canales: la entrega (si la hubo) y los fallos previos. */
+interface Recorrido {
+  entrega?: { canal: CanalNotificacion; resultado: ResultadoEnvio };
+  fallos: string[];
+}
 
 export class ProgramadorRecordatorios {
   private readonly canales: CanalNotificacion[]; // orden = prioridad
@@ -109,40 +152,45 @@ export class ProgramadorRecordatorios {
     return true;
   }
 
-  /** UC5: recorre los canales en orden hasta que uno entregue el aviso. */
+  /**
+   * UC5: envía el aviso por el primer canal que lo entregue.
+   * Unidad V (A3): se extrajeron motivoBloqueo(), recorrerCanales(), intentarCanal() y
+   * registrarEntrega(); el comportamiento es el mismo de la v0.2.1 (pruebas MT-01).
+   */
   async enviarAviso(recordatorio: Recordatorio, usuario: Usuario): Promise<ResultadoEnvio> {
-    // NC-05: nunca se envía un aviso cancelado o que ya salió.
-    if (recordatorio.cancelado) return { exito: false, canal: "ninguno", detalle: "recordatorio cancelado" };
-    if (recordatorio.enviado) return { exito: false, canal: "ninguno", detalle: "recordatorio ya enviado" };
+    const bloqueo = motivoBloqueo(recordatorio);
+    if (bloqueo) return sinEnvio(bloqueo);
 
+    const { entrega, fallos } = await this.recorrerCanales(recordatorio, usuario);
+    // Ningún canal funcionó: queda pendiente para el próximo ciclo.
+    if (!entrega) return sinEnvio(fallos.join(" | ") || "ningún canal disponible");
+    return this.registrarEntrega(recordatorio, entrega.canal, entrega.resultado);
+  }
+
+  /** Recorre los canales en orden de prioridad y se detiene en el primero que entrega. */
+  private async recorrerCanales(recordatorio: Recordatorio, usuario: Usuario): Promise<Recorrido> {
     const fallos: string[] = [];
     for (const canal of this.canales) {
       if (!canal.estaDisponible(usuario)) continue;
-
-      let resultado: ResultadoEnvio;
-      try {
-        resultado = await canal.enviar(recordatorio, usuario);
-      } catch (error) {
-        fallos.push(`${canal.nombre}: ${mensajeError(error)}`);
-        continue;
-      }
-      if (!resultado.exito) {
-        fallos.push(`${canal.nombre}: ${resultado.detalle ?? "rechazado"}`); // NC-10
-        continue;
-      }
-
-      // NC-06: el aviso YA llegó. Un error al guardar no debe hacer que se pruebe otro canal.
-      recordatorio.enviado = true;
-      recordatorio.canalUsado = canal.nombre;
-      try {
-        await this.recordatorios.guardar(recordatorio);
-      } catch (error) {
-        return { ...resultado, detalle: `entregado, pero no se pudo guardar el estado: ${mensajeError(error)}` };
-      }
-      return resultado;
+      const intento = await intentarCanal(canal, recordatorio, usuario);
+      if (typeof intento !== "string") return { entrega: { canal, resultado: intento }, fallos };
+      fallos.push(intento);
     }
-    // Ningún canal funcionó: queda pendiente para el próximo ciclo.
-    return { exito: false, canal: "ninguno", detalle: fallos.join(" | ") || "ningún canal disponible" };
+    return { fallos };
+  }
+
+  /** NC-06: el aviso YA llegó. Un error al guardar no debe hacer que se pruebe otro canal. */
+  private async registrarEntrega(
+    recordatorio: Recordatorio, canal: CanalNotificacion, resultado: ResultadoEnvio,
+  ): Promise<ResultadoEnvio> {
+    recordatorio.enviado = true;
+    recordatorio.canalUsado = canal.nombre;
+    try {
+      await this.recordatorios.guardar(recordatorio);
+    } catch (error) {
+      return { ...resultado, detalle: `entregado, pero no se pudo guardar el estado: ${mensajeError(error)}` };
+    }
+    return resultado;
   }
 
   /** Lo ejecuta una tarea programada (cron) cada minuto. */
