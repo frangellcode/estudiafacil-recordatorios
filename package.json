@@ -1,0 +1,16 @@
+{
+  "name": "estudiafacil-recordatorios",
+  "version": "0.2.1",
+  "description": "Componente Programador de Recordatorios de EstudiaFácil refactorizado con el patrón Strategy",
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
+    "test:cobertura": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-reporter=spec \"test/**/*.test.ts\"",
+    "metricas": "node metricas/producto.mjs src v0.2.1",
+    "metricas:mutantes": "node metricas/mutantes.mjs",
+    "metricas:rendimiento": "node metricas/rendimiento.ts"
+  },
+  "engines": {
+    "node": ">=23.6"
+  }
+}

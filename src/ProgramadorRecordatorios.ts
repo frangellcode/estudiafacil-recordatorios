@@ -1,0 +1,167 @@
+// Contexto del patrón Strategy.
+// Programa, reprograma, cancela y envía los recordatorios (RF-03 y RF-04) delegando la entrega
+// en una lista ordenada de canales. Si un canal falla o no aplica, pasa al siguiente.
+
+import type { CanalNotificacion } from "./canales/CanalNotificacion.ts";
+import type { Recordatorio, ResultadoEnvio, Usuario } from "./modelos.ts";
+
+export interface RepositorioRecordatorios {
+  /** NC-08: el id lo da la secuencia de la BD (SERIAL), no un contador en memoria. */
+  nuevoId(): Promise<number>;
+  guardar(r: Recordatorio): Promise<void>;
+  buscar(idRecordatorio: number): Promise<Recordatorio | undefined>;
+  pendientesHasta(fecha: Date): Promise<Recordatorio[]>;
+}
+
+export interface RepositorioUsuarios {
+  buscar(idUsuario: number): Promise<Usuario | undefined>;
+}
+
+const MS_POR_HORA = 60 * 60 * 1000;
+export const HORAS_ANTES_MAX = 168; // una semana
+
+const mensajeError = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** NC-01: valida los datos antes de crear o reprogramar un aviso. */
+function validarDatos(tituloTarea: string, fechaLimite: Date, horasAntes: number): void {
+  if (typeof tituloTarea !== "string" || tituloTarea.trim() === "") {
+    throw new Error("El título de la tarea es obligatorio");
+  }
+  if (!(fechaLimite instanceof Date) || Number.isNaN(fechaLimite.getTime())) {
+    throw new Error("La fecha límite no es una fecha válida");
+  }
+  if (!Number.isInteger(horasAntes) || horasAntes < 1 || horasAntes > HORAS_ANTES_MAX) {
+    throw new Error(`Las horas de anticipación deben ser un entero entre 1 y ${HORAS_ANTES_MAX}`);
+  }
+}
+
+/** NC-02: "1 hora" en singular. */
+const armarMensaje = (titulo: string, horas: number) =>
+  `"${titulo.trim()}" vence en ${horas} ${horas === 1 ? "hora" : "horas"}`;
+
+export class ProgramadorRecordatorios {
+  private readonly canales: CanalNotificacion[]; // orden = prioridad
+  private readonly recordatorios: RepositorioRecordatorios;
+  private readonly usuarios: RepositorioUsuarios;
+
+  constructor(
+    canales: CanalNotificacion[],
+    recordatorios: RepositorioRecordatorios,
+    usuarios: RepositorioUsuarios,
+  ) {
+    if (canales.length === 0) throw new Error("Se necesita al menos un canal de notificación");
+    this.canales = canales;
+    this.recordatorios = recordatorios;
+    this.usuarios = usuarios;
+  }
+
+  /** RF-03 / UC1: crea el recordatorio X horas antes de la fecha límite de la tarea. */
+  async programarAviso(
+    idTarea: number, idUsuario: number, tituloTarea: string,
+    fechaLimite: Date, horasAntes = 24,
+  ): Promise<Recordatorio> {
+    validarDatos(tituloTarea, fechaLimite, horasAntes);
+    const recordatorio: Recordatorio = {
+      idRecordatorio: await this.recordatorios.nuevoId(),
+      idTarea,
+      idUsuario,
+      tituloTarea: tituloTarea.trim(),
+      horasAntes,
+      fechaAviso: new Date(fechaLimite.getTime() - horasAntes * MS_POR_HORA),
+      mensaje: armarMensaje(tituloTarea, horasAntes),
+      enviado: false,
+      cancelado: false,
+    };
+    await this.recordatorios.guardar(recordatorio);
+    return recordatorio;
+  }
+
+  /** RF-04 / UC3 (NC-03): al editar la tarea se recalcula su aviso y vuelve a quedar pendiente. */
+  async reprogramarAviso(
+    idRecordatorio: number, nuevaFechaLimite: Date, horasAntes?: number,
+  ): Promise<Recordatorio> {
+    const r = await this.recordatorios.buscar(idRecordatorio);
+    if (!r) throw new Error(`El recordatorio ${idRecordatorio} no existe`);
+    if (r.cancelado) throw new Error(`El recordatorio ${idRecordatorio} está cancelado`);
+    const horas = horasAntes ?? r.horasAntes;
+    validarDatos(r.tituloTarea, nuevaFechaLimite, horas);
+
+    r.horasAntes = horas;
+    r.fechaAviso = new Date(nuevaFechaLimite.getTime() - horas * MS_POR_HORA);
+    r.mensaje = armarMensaje(r.tituloTarea, horas);
+    r.enviado = false;
+    r.canalUsado = undefined;
+    await this.recordatorios.guardar(r);
+    return r;
+  }
+
+  /**
+   * RF-04 / UC4 y UC8: al eliminar o completar una tarea se cancela su aviso.
+   * NC-04: devuelve true si el aviso queda cancelado y false si no existe o ya se había enviado.
+   */
+  async cancelarAviso(idRecordatorio: number): Promise<boolean> {
+    if (!Number.isInteger(idRecordatorio)) return false;
+    const r = await this.recordatorios.buscar(idRecordatorio);
+    if (!r || r.enviado) return false;
+    if (r.cancelado) return true;
+    r.cancelado = true;
+    await this.recordatorios.guardar(r);
+    return true;
+  }
+
+  /** UC5: recorre los canales en orden hasta que uno entregue el aviso. */
+  async enviarAviso(recordatorio: Recordatorio, usuario: Usuario): Promise<ResultadoEnvio> {
+    // NC-05: nunca se envía un aviso cancelado o que ya salió.
+    if (recordatorio.cancelado) return { exito: false, canal: "ninguno", detalle: "recordatorio cancelado" };
+    if (recordatorio.enviado) return { exito: false, canal: "ninguno", detalle: "recordatorio ya enviado" };
+
+    const fallos: string[] = [];
+    for (const canal of this.canales) {
+      if (!canal.estaDisponible(usuario)) continue;
+
+      let resultado: ResultadoEnvio;
+      try {
+        resultado = await canal.enviar(recordatorio, usuario);
+      } catch (error) {
+        fallos.push(`${canal.nombre}: ${mensajeError(error)}`);
+        continue;
+      }
+      if (!resultado.exito) {
+        fallos.push(`${canal.nombre}: ${resultado.detalle ?? "rechazado"}`); // NC-10
+        continue;
+      }
+
+      // NC-06: el aviso YA llegó. Un error al guardar no debe hacer que se pruebe otro canal.
+      recordatorio.enviado = true;
+      recordatorio.canalUsado = canal.nombre;
+      try {
+        await this.recordatorios.guardar(recordatorio);
+      } catch (error) {
+        return { ...resultado, detalle: `entregado, pero no se pudo guardar el estado: ${mensajeError(error)}` };
+      }
+      return resultado;
+    }
+    // Ningún canal funcionó: queda pendiente para el próximo ciclo.
+    return { exito: false, canal: "ninguno", detalle: fallos.join(" | ") || "ningún canal disponible" };
+  }
+
+  /** Lo ejecuta una tarea programada (cron) cada minuto. */
+  async procesarPendientes(ahora: Date): Promise<ResultadoEnvio[]> {
+    const pendientes = await this.recordatorios.pendientesHasta(ahora);
+    const resultados: ResultadoEnvio[] = [];
+    for (const r of pendientes) {
+      // NC-07: un recordatorio con problemas no detiene el resto del lote.
+      try {
+        const usuario = await this.usuarios.buscar(r.idUsuario);
+        if (!usuario) {
+          resultados.push({ exito: false, canal: "ninguno", detalle: `usuario ${r.idUsuario} no encontrado` });
+          continue;
+        }
+        resultados.push(await this.enviarAviso(r, usuario));
+      } catch (error) {
+        resultados.push({ exito: false, canal: "ninguno", detalle: `recordatorio ${r.idRecordatorio}: ${mensajeError(error)}` });
+      }
+    }
+    return resultados;
+  }
+}
