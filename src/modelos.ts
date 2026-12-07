@@ -18,6 +18,7 @@ export interface Recordatorio {
   enviado: boolean;
   cancelado: boolean;
   canalUsado?: string;
+  intentos?: number;     // Semana VI (A5): ciclos del cron en que ningún canal pudo entregar
 }
 
 export interface ResultadoEnvio {

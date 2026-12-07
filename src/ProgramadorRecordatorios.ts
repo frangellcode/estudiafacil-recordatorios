@@ -19,6 +19,8 @@ export interface RepositorioUsuarios {
 
 const MS_POR_HORA = 60 * 60 * 1000;
 export const HORAS_ANTES_MAX = 168; // una semana
+/** Semana VI (A5): después de 5 ciclos sin entrega, el aviso deja de reintentarse. */
+export const MAX_INTENTOS = 5;
 
 const mensajeError = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -57,10 +59,11 @@ const armarMensaje = (titulo: string, horas: number) =>
 /** Resultado de un aviso que no salió por ningún canal. */
 const sinEnvio = (detalle: string): ResultadoEnvio => ({ exito: false, canal: "ninguno", detalle });
 
-/** NC-05: motivo por el que un aviso no debe salir, o undefined si se puede enviar. */
+/** NC-05 y A5: motivo por el que un aviso no debe salir, o undefined si se puede enviar. */
 function motivoBloqueo(r: Recordatorio): string | undefined {
   if (r.cancelado) return "recordatorio cancelado";
   if (r.enviado) return "recordatorio ya enviado";
+  if ((r.intentos ?? 0) >= MAX_INTENTOS) return `se agotaron los ${MAX_INTENTOS} intentos de envío`;
   return undefined;
 }
 
@@ -134,6 +137,7 @@ export class ProgramadorRecordatorios {
     r.mensaje = armarMensaje(r.tituloTarea, horas);
     r.enviado = false;
     r.canalUsado = undefined;
+    r.intentos = 0; // A5: la tarea cambió, el aviso vuelve a tener sus 5 intentos
     await this.recordatorios.guardar(r);
     return r;
   }
@@ -162,9 +166,16 @@ export class ProgramadorRecordatorios {
     if (bloqueo) return sinEnvio(bloqueo);
 
     const { entrega, fallos } = await this.recorrerCanales(recordatorio, usuario);
-    // Ningún canal funcionó: queda pendiente para el próximo ciclo.
-    if (!entrega) return sinEnvio(fallos.join(" | ") || "ningún canal disponible");
+    // Ningún canal funcionó: queda pendiente para el próximo ciclo y cuenta un intento (A5).
+    if (!entrega) return this.registrarFallo(recordatorio, fallos);
     return this.registrarEntrega(recordatorio, entrega.canal, entrega.resultado);
+  }
+
+  /** A5: cuenta el intento fallido para que el aviso no se reintente para siempre. */
+  private async registrarFallo(recordatorio: Recordatorio, fallos: string[]): Promise<ResultadoEnvio> {
+    recordatorio.intentos = (recordatorio.intentos ?? 0) + 1;
+    await this.recordatorios.guardar(recordatorio);
+    return sinEnvio(fallos.join(" | ") || "ningún canal disponible");
   }
 
   /** Recorre los canales en orden de prioridad y se detiene en el primero que entrega. */
