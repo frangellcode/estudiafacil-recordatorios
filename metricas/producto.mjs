@@ -10,9 +10,10 @@ import { join, relative, dirname, resolve } from "node:path";
 import { execSync } from "node:child_process";
 
 const require = createRequire(import.meta.url);
-// TypeScript instalado de forma global (npm i -g typescript); se busca en las rutas habituales.
-const tsPath = [join(execSync("npm root -g").toString().trim(), "typescript"), "/usr/local/lib/node_modules/typescript"]
-  .find((p) => existsSync(p));
+// Semana VI: primero el TypeScript del proyecto (devDependencies, versión fija para la CI);
+// si no está instalado, el global (npm i -g typescript) como en la Unidad IV.
+const tsPath = [resolve("node_modules/typescript"), join(execSync("npm root -g").toString().trim(), "typescript"),
+  "/usr/local/lib/node_modules/typescript"].find((p) => existsSync(p));
 const ts = require(tsPath);
 
 const raiz = resolve(process.argv[2] ?? "src");
@@ -149,4 +150,19 @@ for (const [m, d] of modulos) {
   const ca = [...modulos.values()].filter((o) => o.importa.has(m.replace(/\.ts$/, ".ts"))).length;
   const i = ce + ca === 0 ? 0 : ce / (ce + ca);
   console.log(m.padEnd(36) + String(ce).padStart(2) + String(ca).padStart(4) + i.toFixed(2).padStart(6));
+}
+
+// ---------- umbral de calidad (Semana VI, integración continua) ----------
+// Con CC_MAX definido, el script falla (código 1) si alguna función pasa del umbral.
+// La CI lo usa con CC_MAX=5, la meta que se fijó para A3 en la Unidad IV.
+const ccMax = Number(process.env.CC_MAX);
+if (ccMax) {
+  const excedidas = funciones.filter((f) => f.cc > ccMax);
+  if (excedidas.length > 0) {
+    console.log(`\n✖ UMBRAL NO CUMPLIDO: ${excedidas.length} función(es) con CC > ${ccMax}`);
+    for (const f of excedidas) console.log(`  ${f.modulo} · ${f.nombre} · CC=${f.cc}`);
+    process.exitCode = 1;
+  } else {
+    console.log(`\n✔ Umbral cumplido: ninguna función supera CC ${ccMax}`);
+  }
 }

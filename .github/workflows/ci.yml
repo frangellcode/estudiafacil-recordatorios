@@ -1,0 +1,163 @@
+# Semana VI · Integración continua del Programador de Recordatorios (EstudiaFácil).
+# Cada push a main y cada pull request hacia main pasan por cuatro etapas:
+#   1. Integración del cambio  → instala el entorno exacto y verifica que el cambio compila (tipos).
+#   2. Pruebas                 → batería completa + cobertura mínima del 100 % (líneas, ramas, funciones).
+#   3. Calidad                 → complejidad ciclomática ≤ 5 (meta A3) y mutación ≥ 90 % (meta A4).
+#   4. Resultados              → resumen en la ejecución y reportes descargables.
+# Si una etapa falla, el pull request queda en rojo y no se debe integrar a main.
+
+name: CI · Programador de Recordatorios
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Si llega un push nuevo a la misma rama, se cancela la ejecución anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash   # bash -eo pipefail: un error dentro de un "| tee" también detiene el paso
+
+env:
+  NODE_VERSION: "24"
+
+jobs:
+  integracion:
+    name: 1 · Integración del cambio
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener el código del cambio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Preparar Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Instalar dependencias fijadas (npm ci + package-lock.json)
+        run: npm ci
+
+      - name: Describir el cambio que se integra
+        run: |
+          mkdir -p reporte
+          {
+            echo "Evento: ${{ github.event_name }} · rama: ${{ github.head_ref || github.ref_name }}"
+            echo "Commit: ${{ github.sha }}"
+            echo "Versión: $(node -p 'require("./package.json").version') · Node $(node -v)"
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              echo; echo "Archivos cambiados respecto de main:"
+              git diff --stat "origin/${{ github.base_ref }}...HEAD"
+            fi
+          } | tee reporte/integracion.txt
+
+      - name: Verificar tipos de TypeScript (el cambio compila)
+        run: npm run tipos 2>&1 | tee -a reporte/integracion.txt
+
+      - name: Guardar reporte de integración
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-integracion
+          path: reporte/
+
+  pruebas:
+    name: 2 · Pruebas y cobertura
+    needs: integracion
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+
+      - name: Batería completa con cobertura mínima 100 %
+        run: npm run ci:pruebas 2>&1 | tee reporte-pruebas.txt
+
+      - name: Guardar reporte de pruebas
+        if: always()
+        run: mkdir -p reporte && mv reporte-pruebas.txt reporte/pruebas.txt
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-pruebas
+          path: reporte/
+
+  calidad:
+    name: 3 · Calidad (complejidad y mutación)
+    needs: integracion
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: mkdir -p reporte
+
+      - name: Complejidad ciclomática ≤ 5 por función
+        run: npm run ci:complejidad 2>&1 | tee reporte/complejidad.txt
+
+      - name: Análisis de mutantes ≥ 90 %
+        run: npm run ci:mutantes 2>&1 | tee reporte/mutantes.txt
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-calidad
+          path: reporte/
+
+  resultados:
+    name: 4 · Resultados
+    needs: [integracion, pruebas, calidad]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Reunir los reportes de las etapas
+        uses: actions/download-artifact@v4
+        with:
+          path: reporte
+          pattern: reporte-*
+          merge-multiple: true
+
+      - name: Publicar el resumen de la ejecución
+        env:
+          ETAPA_INTEGRACION: ${{ needs.integracion.result }}
+          ETAPA_PRUEBAS: ${{ needs.pruebas.result }}
+          ETAPA_CALIDAD: ${{ needs.calidad.result }}
+        run: node ci/resumen.mjs reporte | tee reporte/resumen.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar el reporte completo
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-ci-completo
+          path: reporte/
+          retention-days: 90
+
+      - name: Veredicto
+        run: |
+          if [ "${{ needs.integracion.result }}" != "success" ] || [ "${{ needs.pruebas.result }}" != "success" ] || [ "${{ needs.calidad.result }}" != "success" ]; then
+            echo "::error::El cambio NO cumple los criterios de integración. Revisar el resumen."
+            exit 1
+          fi
+          echo "El cambio cumple todos los criterios y se puede integrar a main."

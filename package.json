@@ -6,11 +6,19 @@
   "scripts": {
     "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
     "test:cobertura": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-reporter=spec \"test/**/*.test.ts\"",
+    "tipos": "tsc -p tsconfig.json",
+    "ci:pruebas": "mkdir -p reporte && node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=reporte/pruebas.xml \"test/**/*.test.ts\"",
+    "ci:complejidad": "CC_MAX=5 node metricas/producto.mjs src",
+    "ci:mutantes": "MUTACION_MIN=90 node metricas/mutantes.mjs",
     "metricas": "node metricas/producto.mjs src v0.2.2",
     "metricas:mutantes": "node metricas/mutantes.mjs",
     "metricas:rendimiento": "node metricas/rendimiento.ts"
   },
   "engines": {
     "node": ">=23.6"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "5.9.3"
   }
 }

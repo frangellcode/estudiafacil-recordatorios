@@ -54,3 +54,14 @@ for (const [id, archivo, original, mutado, descripcion] of mutantes) {
 }
 console.log(`\nMutantes: ${mutantes.length}  ·  muertos: ${muertos}  ·  vivos: ${vivos.length} (${vivos.join(", ") || "ninguno"})`);
 console.log(`Puntuación de mutación: ${((100 * muertos) / mutantes.length).toFixed(1)} %`);
+
+// Semana VI: con MUTACION_MIN definido, el script falla (código 1) si la puntuación queda por debajo.
+// La CI lo usa con MUTACION_MIN=90, la meta de A4.
+const minimo = Number(process.env.MUTACION_MIN);
+if (minimo) {
+  const puntuacion = (100 * muertos) / mutantes.length;
+  console.log(puntuacion >= minimo ? `✔ Umbral cumplido: ${puntuacion.toFixed(1)} % ≥ ${minimo} %`
+    : `✖ UMBRAL NO CUMPLIDO: ${puntuacion.toFixed(1)} % < ${minimo} %`);
+  if (puntuacion < minimo) process.exitCode = 1;
+}
+
