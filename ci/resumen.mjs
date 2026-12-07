@@ -18,7 +18,7 @@ const total = buscar(pruebas, /ℹ tests (\d+)/);
 const pasan = buscar(pruebas, /ℹ pass (\d+)/);
 const fallan = buscar(pruebas, /ℹ fail (\d+)/);
 const cobertura = /all files\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)/.exec(pruebas);
-const umbralesCobertura = [...pruebas.matchAll(/coverage .*? \([\d.]+%\) does not meet threshold \([\d.]+%\)/g)].map((m) => m[0]);
+const umbralesCobertura = [...pruebas.matchAll(/Error: ([\d.]+% \w+ coverage does not meet threshold of [\d.]+%)/g)].map((m) => m[1]);
 const ccMax = buscar(complejidad, /CC máxima: (\d+)/);
 const ccMedia = buscar(complejidad, /CC media: ([\d.]+)/);
 const mutacion = buscar(mutantes, /Puntuación de mutación: ([\d.]+ %)/);
@@ -39,7 +39,5 @@ console.log("```\n" + integracion.split("\n").slice(0, 3).join("\n") + "\n```\n"
 console.log("| Etapa | Estado | Resultado obtenido | Criterio |\n|---|:---:|---|---|");
 for (const [etapa, r, valor, criterio] of filas) console.log(`| ${etapa} | ${icono(r)} | ${valor} | ${criterio} |`);
 if (umbralesCobertura.length) console.log(`\n**Umbrales de cobertura no cumplidos:**\n${umbralesCobertura.map((u) => `- ${u}`).join("\n")}`);
-const sinCubrir = /ProgramadorRecordatorios\.ts\s*\|[^|]*\|[^|]*\|[^|]*\|\s*([\d\-, ]+)/.exec(pruebas)?.[1]?.trim();
-if (sinCubrir) console.log(`\nLíneas sin cubrir en ProgramadorRecordatorios.ts: ${sinCubrir}`);
 const fallidas = [...pruebas.matchAll(/^\s*✖ (.+?) \(/gm)].map((m) => m[1]);
 if (fallidas.length) console.log(`\n**Pruebas que fallan:**\n${[...new Set(fallidas)].map((f) => `- ${f}`).join("\n")}`);
