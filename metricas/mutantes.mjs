@@ -31,6 +31,11 @@ const mutantes = [
   ["M16", P, "resultados.push({ exito: false, canal: \"ninguno\", detalle: `recordatorio ${r.idRecordatorio}: ${mensajeError(error)}` });", "", "un error en el lote no deja rastro"],
   ["M17", "src/canales/CanalCorreo.ts", "/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/", "/^[^\\s@]+@[^\\s@]+$/", "correo sin dominio .ext se acepta"],
   ["M18", "src/canales/CanalPushFCM.ts", "usuario.tokenDispositivo?.trim()", "usuario.tokenDispositivo", "token de solo espacios se acepta"],
+  // Semana VI (A5): defectos típicos del límite de intentos.
+  ["M19", P, "(r.intentos ?? 0) >= MAX_INTENTOS", "(r.intentos ?? 0) > MAX_INTENTOS", "se permite un sexto intento"],
+  ["M20", P, "(recordatorio.intentos ?? 0) + 1", "(recordatorio.intentos ?? 0) + 0", "el intento fallido no se cuenta"],
+  ["M21", P, "    r.intentos = 0; // A5", "    // A5", "reprogramar no devuelve los intentos"],
+  ["M22", P, "    await this.recordatorios.guardar(recordatorio);\n    return sinEnvio(", "    return sinEnvio(", "el intento no se guarda en la BD"],
 ];
 
 const base = process.cwd();
