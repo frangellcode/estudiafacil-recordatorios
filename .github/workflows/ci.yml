@@ -36,12 +36,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Obtener el código del cambio
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Preparar Node.js ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -67,7 +67,7 @@ jobs:
 
       - name: Guardar reporte de integración
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: reporte-integracion
           path: reporte/
@@ -77,8 +77,8 @@ jobs:
     needs: integracion
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -92,7 +92,7 @@ jobs:
         run: mkdir -p reporte && mv reporte-pruebas.txt reporte/pruebas.txt
 
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: reporte-pruebas
           path: reporte/
@@ -102,8 +102,8 @@ jobs:
     needs: integracion
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -117,7 +117,7 @@ jobs:
         run: npm run ci:mutantes 2>&1 | tee reporte/mutantes.txt
 
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: reporte-calidad
           path: reporte/
@@ -128,13 +128,13 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Reunir los reportes de las etapas
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: reporte
           pattern: reporte-*
@@ -148,7 +148,7 @@ jobs:
         run: node ci/resumen.mjs reporte | tee reporte/resumen.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Guardar el reporte completo
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: reporte-ci-completo
           path: reporte/
