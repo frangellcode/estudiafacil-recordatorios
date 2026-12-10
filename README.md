@@ -11,6 +11,7 @@ reprograma o cancela el aviso cuando la tarea cambia (RF-04). Proyecto de Ingeni
 | v0.2.1 | Unidad III–IV | 10 no conformidades corregidas; línea base de métricas |
 | v0.2.2 | Semana V | Mantenimiento A3/A4: refactor de `enviarAviso()` y mutación 100 % |
 | v0.2.3 | Semana VI | A5: máximo 5 intentos de envío, integrado con CI |
+| v0.3.0 | Semana VII | A1 reserva del lote + envíos únicos; A2 concurrencia 10, timeout y circuit breaker; gestión de configuración |
 
 ## Uso
 

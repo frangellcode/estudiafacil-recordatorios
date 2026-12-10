@@ -5,6 +5,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 
 ## [Sin publicar]
 
+### Pendiente (v0.4.0)
+- Cancelar los avisos de un usuario eliminado (hoy quedan reservados y se reintentan cada 5 minutos; revisión del PR #3).
+
+## [0.3.0] - 2026-12-09
+
 ### Agregado
 - Estrategia de ramas, convenciones de commits y proceso de versiones (`CONTRIBUTING.md`).
 - Plantilla de pull request y responsables de revisión (`.github/CODEOWNERS`).
@@ -12,7 +17,6 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 - A1: cada ciclo del cron reserva su lote (`reservarPendientes`, `FOR UPDATE SKIP LOCKED`) por 5 minutos
   y cada aviso se registra en `envios` con `UNIQUE (id_recordatorio, fecha_aviso)`: 0 duplicados con
   ciclos solapados. Migración `bd/migraciones/001_a1_reserva_y_envios.sql`.
-
 - A2: el ciclo del cron procesa hasta 10 avisos a la vez, cada canal tiene un timeout de 3 s y
   un circuit breaker (5 fallos seguidos → se salta 60 s). 3 000 avisos en 16.7 s (meta < 60 s).
 
@@ -35,7 +39,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 ### Corregido
 - Diez no conformidades de la Unidad III (NC-01 a NC-10). Línea base de métricas de la Unidad IV.
 
-[Sin publicar]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.2.3...HEAD
+[Sin publicar]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/frangellcode/estudiafacil-recordatorios/releases/tag/v0.2.1
