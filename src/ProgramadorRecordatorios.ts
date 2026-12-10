@@ -4,6 +4,8 @@
 
 import type { CanalNotificacion } from "./canales/CanalNotificacion.ts";
 import type { Recordatorio, ResultadoEnvio, Usuario } from "./modelos.ts";
+import { CircuitBreaker } from "./resiliencia/CircuitBreaker.ts";
+import { conTimeout } from "./resiliencia/conTimeout.ts";
 
 export interface RepositorioRecordatorios {
   /** NC-08: el id lo da la secuencia de la BD (SERIAL), no un contador en memoria. */
@@ -21,6 +23,15 @@ const MS_POR_HORA = 60 * 60 * 1000;
 export const HORAS_ANTES_MAX = 168; // una semana
 /** Semana VI (A5): después de 5 ciclos sin entrega, el aviso deja de reintentarse. */
 export const MAX_INTENTOS = 5;
+/** Semana VII (A2): avisos en vuelo a la vez y espera máxima por canal. */
+export const CONCURRENCIA = 10;
+export const TIMEOUT_MS = 3_000;
+
+export interface OpcionesProgramador {
+  concurrencia?: number;
+  timeoutMs?: number;
+  reloj?: () => number; // para el circuit breaker; las pruebas usan un reloj falso
+}
 
 const mensajeError = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -67,18 +78,6 @@ function motivoBloqueo(r: Recordatorio): string | undefined {
   return undefined;
 }
 
-/** Entrega por un canal: devuelve su resultado si tuvo éxito o el motivo del fallo (NC-10). */
-async function intentarCanal(
-  canal: CanalNotificacion, recordatorio: Recordatorio, usuario: Usuario,
-): Promise<ResultadoEnvio | string> {
-  try {
-    const resultado = await canal.enviar(recordatorio, usuario);
-    return resultado.exito ? resultado : `${canal.nombre}: ${resultado.detalle ?? "rechazado"}`;
-  } catch (error) {
-    return `${canal.nombre}: ${mensajeError(error)}`;
-  }
-}
-
 /** Lo que dejó el recorrido por los canales: la entrega (si la hubo) y los fallos previos. */
 interface Recorrido {
   entrega?: { canal: CanalNotificacion; resultado: ResultadoEnvio };
@@ -89,16 +88,23 @@ export class ProgramadorRecordatorios {
   private readonly canales: CanalNotificacion[]; // orden = prioridad
   private readonly recordatorios: RepositorioRecordatorios;
   private readonly usuarios: RepositorioUsuarios;
+  private readonly concurrencia: number;
+  private readonly timeoutMs: number;
+  private readonly circuitos: Map<CanalNotificacion, CircuitBreaker>; // A2: uno por canal
 
   constructor(
     canales: CanalNotificacion[],
     recordatorios: RepositorioRecordatorios,
     usuarios: RepositorioUsuarios,
+    opciones: OpcionesProgramador = {},
   ) {
     if (canales.length === 0) throw new Error("Se necesita al menos un canal de notificación");
     this.canales = canales;
     this.recordatorios = recordatorios;
     this.usuarios = usuarios;
+    this.concurrencia = opciones.concurrencia ?? CONCURRENCIA;
+    this.timeoutMs = opciones.timeoutMs ?? TIMEOUT_MS;
+    this.circuitos = new Map(canales.map((c) => [c, new CircuitBreaker(opciones.reloj)]));
   }
 
   /** RF-03 / UC1: crea el recordatorio X horas antes de la fecha límite de la tarea. */
@@ -183,11 +189,31 @@ export class ProgramadorRecordatorios {
     const fallos: string[] = [];
     for (const canal of this.canales) {
       if (!canal.estaDisponible(usuario)) continue;
-      const intento = await intentarCanal(canal, recordatorio, usuario);
+      const intento = await this.intentarCanal(canal, recordatorio, usuario);
       if (typeof intento !== "string") return { entrega: { canal, resultado: intento }, fallos };
       fallos.push(intento);
     }
     return { fallos };
+  }
+
+  /**
+   * Entrega por un canal: devuelve su resultado si tuvo éxito o el motivo del fallo (NC-10).
+   * A2: con el circuito abierto el canal se salta sin llamarlo; la llamada tiene un timeout.
+   * Solo un error o un timeout cuentan como fallo del servicio; un rechazo del destinatario no.
+   */
+  private async intentarCanal(
+    canal: CanalNotificacion, recordatorio: Recordatorio, usuario: Usuario,
+  ): Promise<ResultadoEnvio | string> {
+    const circuito = this.circuitos.get(canal)!;
+    if (!circuito.permite()) return `${canal.nombre}: circuito abierto, se omite`;
+    try {
+      const resultado = await conTimeout(canal.enviar(recordatorio, usuario), this.timeoutMs);
+      circuito.exito();
+      return resultado.exito ? resultado : `${canal.nombre}: ${resultado.detalle ?? "rechazado"}`;
+    } catch (error) {
+      circuito.fallo();
+      return `${canal.nombre}: ${mensajeError(error)}`;
+    }
   }
 
   /** NC-06: el aviso YA llegó. Un error al guardar no debe hacer que se pruebe otro canal. */
@@ -204,23 +230,32 @@ export class ProgramadorRecordatorios {
     return resultado;
   }
 
-  /** Lo ejecuta una tarea programada (cron) cada minuto. */
+  /**
+   * Lo ejecuta una tarea programada (cron) cada minuto.
+   * A2: hasta CONCURRENCIA avisos en vuelo a la vez; los resultados conservan el orden del lote.
+   */
   async procesarPendientes(ahora: Date): Promise<ResultadoEnvio[]> {
     const pendientes = await this.recordatorios.pendientesHasta(ahora);
-    const resultados: ResultadoEnvio[] = [];
-    for (const r of pendientes) {
-      // NC-07: un recordatorio con problemas no detiene el resto del lote.
-      try {
-        const usuario = await this.usuarios.buscar(r.idUsuario);
-        if (!usuario) {
-          resultados.push({ exito: false, canal: "ninguno", detalle: `usuario ${r.idUsuario} no encontrado` });
-          continue;
-        }
-        resultados.push(await this.enviarAviso(r, usuario));
-      } catch (error) {
-        resultados.push({ exito: false, canal: "ninguno", detalle: `recordatorio ${r.idRecordatorio}: ${mensajeError(error)}` });
+    const resultados: ResultadoEnvio[] = new Array(pendientes.length);
+    let siguiente = 0;
+    const trabajador = async () => {
+      while (siguiente < pendientes.length) {
+        const i = siguiente++;
+        resultados[i] = await this.procesarUno(pendientes[i]);
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(this.concurrencia, pendientes.length) }, trabajador));
     return resultados;
+  }
+
+  /** NC-07: un recordatorio con problemas no detiene el resto del lote. */
+  private async procesarUno(r: Recordatorio): Promise<ResultadoEnvio> {
+    try {
+      const usuario = await this.usuarios.buscar(r.idUsuario);
+      if (!usuario) return sinEnvio(`usuario ${r.idUsuario} no encontrado`);
+      return await this.enviarAviso(r, usuario);
+    } catch (error) {
+      return sinEnvio(`recordatorio ${r.idRecordatorio}: ${mensajeError(error)}`);
+    }
   }
 }
