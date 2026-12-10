@@ -86,6 +86,8 @@ describe("Integración · Programador + canales + repositorios + cron", () => {
     assert.equal(res.length, 3, "cada recordatorio del lote debe tener su resultado");
     assert.equal(res.filter(r => r.exito).length, 1);
     assert.match(res.map(r => r.detalle).join(" "), /99 no encontrado/);
+    // Semana VII (A2): con el lote en paralelo, el resultado de cada aviso sigue en su posición.
+    assert.equal(res[1].detalle, "recordatorio 2: timeout consultando usuario 3");
     assert.equal(s.fcm.enviados.length, 1);
   });
 
