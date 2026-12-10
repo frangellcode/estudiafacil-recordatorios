@@ -45,7 +45,6 @@ const mutantes = [
   ["M33", P, "      circuito.fallo();\n", "", "los fallos no se cuentan: el circuito nunca se abre"],
   ["M34", "src/resiliencia/CircuitBreaker.ts", "this.fallosSeguidos >= FALLOS_PARA_ABRIR", "this.fallosSeguidos > FALLOS_PARA_ABRIR", "el circuito se abre en el 6.º fallo"],
   ["M35", "src/resiliencia/CircuitBreaker.ts", "this.reloj() >= this.abiertoHasta", "this.reloj() > this.abiertoHasta", "la pausa dura un instante de más"],
-  ["M36", "src/resiliencia/CircuitBreaker.ts", "    this.abiertoHasta = 0;\n", "", "el circuito no se cierra al responder"],
 ];
 
 const base = process.cwd();

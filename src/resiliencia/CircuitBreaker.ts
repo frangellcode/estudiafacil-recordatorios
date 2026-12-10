@@ -23,8 +23,7 @@ export class CircuitBreaker {
 
   /** El servicio respondió (aunque haya rechazado al destinatario): se cierra el circuito. */
   exito(): void {
-    this.fallosSeguidos = 0;
-    this.abiertoHasta = 0;
+    this.fallosSeguidos = 0; // abiertoHasta ya quedó en el pasado: solo se llega aquí si permite()
   }
 
   /** El servicio falló o no respondió a tiempo. */

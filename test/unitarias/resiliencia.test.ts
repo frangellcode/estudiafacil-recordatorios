@@ -21,7 +21,7 @@ class CanalLento implements CanalNotificacion {
   maxEnVuelo = 0;
   llamadas = 0;
   private ms: number;
-  private falla: boolean;
+  falla: boolean;
   constructor(nombre: string, ms: number, falla = false) { this.nombre = nombre; this.ms = ms; this.falla = falla; }
   estaDisponible(_u: Usuario) { return true; }
   async enviar(_r: Recordatorio, _u: Usuario): Promise<ResultadoEnvio> {
@@ -116,6 +116,21 @@ describe("MT-06 · A2: concurrencia, timeout y circuit breaker", () => {
   it("MT-06.7 conTimeout devuelve el valor si llega a tiempo y libera el temporizador", async () => {
     assert.equal(await conTimeout(Promise.resolve(42), 1000), 42);
     await assert.rejects(conTimeout(esperar(100), 10), /sin respuesta en 10 ms/);
+  });
+
+  it("MT-06.9 una entrega exitosa reinicia la cuenta: 4 fallos, un éxito y 4 fallos no abren el circuito", async () => {
+    const fcm = new CanalLento("push", 0, true);
+    const { p } = await crear([fcm, new CanalEspia("local")], 0, { concurrencia: 1, reloj: () => 0 });
+    const ciclo = async (falla: boolean, n: number) => {
+      fcm.falla = falla;
+      for (let i = 0; i < n; i++) await p.programarAviso(300 + i, 1, `T${i}`, fechaLimite);
+      await p.procesarPendientes(despues);
+    };
+    await ciclo(true, 4);
+    await ciclo(false, 1);
+    await ciclo(true, 4);
+    await ciclo(true, 1);
+    assert.equal(fcm.llamadas, 10); // ningún aviso se saltó a Firebase
   });
 
   it("MT-06.8 sin reloj explícito el circuito usa la hora del sistema", () => {
