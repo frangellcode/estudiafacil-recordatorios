@@ -151,6 +151,7 @@ export class ProgramadorRecordatorios {
     r.enviado = false;
     r.canalUsado = undefined;
     r.intentos = 0; // A5: la tarea cambió, el aviso vuelve a tener sus 5 intentos
+    r.reservadoHasta = undefined; // A1 (revisión PR #3): el aviso nuevo no hereda la reserva del anterior
     await this.recordatorios.guardar(r);
     return r;
   }

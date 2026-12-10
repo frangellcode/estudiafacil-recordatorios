@@ -42,6 +42,7 @@ const mutantes = [
   ["M25", P, "    if (!(await this.recordatorios.registrarEnvio(recordatorio))) return sinEnvio(\"otro ciclo ya está enviando este aviso\");\n", "", "sin registro en envios: el aviso se puede enviar dos veces"],
   ["M26", P, "    await this.recordatorios.anularEnvio(recordatorio);\n", "", "un fallo deja el registro en envios y el aviso no se reintenta"],
   ["M27", P, "    recordatorio.reservadoHasta = undefined;\n", "", "un fallo no libera la reserva y el reintento espera 5 min"],
+  ["M37", P, "    r.reservadoHasta = undefined; // A1 (revisión PR #3)", "    // A1 (revisión PR #3)", "reprogramar hereda la reserva y el aviso sale hasta 5 min tarde"],
 ];
 
 const base = process.cwd();

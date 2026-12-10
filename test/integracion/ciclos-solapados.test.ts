@@ -88,4 +88,15 @@ describe("MT-05 · A1: reserva del lote y registro de envíos", () => {
     assert.equal(canal.llamadas, 2);
     assert.equal(repo.envios.size, 2); // un registro por cada fecha de aviso
   });
+
+  it("MT-05.8 reprogramar libera la reserva: si la nueva fecha ya venció, sale en el siguiente ciclo", async () => {
+    const { p, repo, canal } = await escenario(1);
+    const [r] = [...repo.datos.values()];
+    await p.procesarPendientes(despues);                      // enviado; reservado hasta +5 min
+    const adelantada = new Date(despues.getTime() + 2 * 60 * MINUTO); // entrega en 2 h, aviso 24 h antes: ya venció
+    await p.reprogramarAviso(r.idRecordatorio, adelantada);
+    assert.equal(r.reservadoHasta, undefined);
+    assert.equal((await p.procesarPendientes(enMin(1))).length, 1);
+    assert.equal(canal.llamadas, 2);
+  });
 });
