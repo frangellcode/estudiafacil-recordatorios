@@ -32,7 +32,11 @@ describe("MT-04 · A5: límite de intentos de envío", () => {
     assert.equal(MAX_INTENTOS, 5);
     assert.equal(canal.llamadas, 5);
     assert.equal(r.intentos, 5);
-    assert.deepEqual(ultimo, [{ exito: false, canal: "ninguno", detalle: "se agotaron los 5 intentos de envío" }]);
+    // Semana VII (A1): la reserva del lote ya no trae avisos agotados (WHERE intentos < 5),
+    // así que el ciclo 7 no recibe nada; si alguien lo envía directo, se bloquea igual.
+    assert.deepEqual(ultimo, []);
+    assert.deepEqual(await p.enviarAviso(r, ana), { exito: false, canal: "ninguno", detalle: "se agotaron los 5 intentos de envío" });
+    assert.equal(canal.llamadas, 5);
   });
 
   it("MT-04.3 con 4 intentos fallidos todavía se intenta el quinto", async () => {

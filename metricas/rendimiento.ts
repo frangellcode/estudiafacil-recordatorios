@@ -22,10 +22,24 @@ class RepoConLatencia implements RepositorioRecordatorios {
   async nuevoId() { return ++this.seq; }
   async guardar(r: Recordatorio) { await esperar(this.lat.bd); this.datos.set(r.idRecordatorio, r); }
   async buscar(id: number) { await esperar(this.lat.bd); return this.datos.get(id); }
-  async pendientesHasta(f: Date) {
+  // Semana VII (A1): reserva del lote y tabla envios, cada una con una consulta a la BD.
+  private envios = new Set<string>();
+  async reservarPendientes(f: Date, limite: number, hasta: Date) {
     await esperar(this.lat.bd);
-    return [...this.datos.values()].filter((r) => !r.enviado && !r.cancelado && r.fechaAviso <= f);
+    const lote = [...this.datos.values()]
+      .filter((r) => !r.enviado && !r.cancelado && r.fechaAviso <= f && !(r.reservadoHasta && r.reservadoHasta > f))
+      .slice(0, limite);
+    for (const r of lote) r.reservadoHasta = hasta;
+    return lote;
   }
+  async registrarEnvio(r: Recordatorio) {
+    await esperar(this.lat.bd);
+    const k = `${r.idRecordatorio}|${r.fechaAviso.toISOString()}`;
+    if (this.envios.has(k)) return false;
+    this.envios.add(k);
+    return true;
+  }
+  async anularEnvio(r: Recordatorio) { await esperar(this.lat.bd); this.envios.delete(`${r.idRecordatorio}|${r.fechaAviso.toISOString()}`); }
 }
 
 class UsuariosConLatencia implements RepositorioUsuarios {
@@ -65,7 +79,7 @@ async function procesarConcurrente(
   prog: ProgramadorRecordatorios, repo: RepositorioRecordatorios, usuarios: RepositorioUsuarios,
   ahora: Date, limite: number,
 ): Promise<ResultadoEnvio[]> {
-  const pendientes = await repo.pendientesHasta(ahora);
+  const pendientes = await repo.reservarPendientes(ahora, Number.MAX_SAFE_INTEGER, new Date(ahora.getTime() + 300_000));
   const resultados: ResultadoEnvio[] = new Array(pendientes.length);
   let siguiente = 0;
   const trabajador = async () => {
