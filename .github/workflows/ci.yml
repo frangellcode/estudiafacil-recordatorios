@@ -1,6 +1,7 @@
 # Semana VI · Integración continua del Programador de Recordatorios (EstudiaFácil).
 # Cada push a main y cada pull request hacia main pasan por cuatro etapas:
-#   1. Integración del cambio  → instala el entorno exacto y verifica que el cambio compila (tipos).
+#   1. Integración del cambio  → instala el entorno exacto, revisa las convenciones de rama y commits
+#                                (Semana VII) y verifica que el cambio compila (tipos).
 #   2. Pruebas                 → batería completa + cobertura mínima del 100 % (líneas, ramas, funciones).
 #   3. Calidad                 → complejidad ciclomática ≤ 5 (meta A3) y mutación ≥ 90 % (meta A4).
 #   4. Resultados              → resumen en la ejecución y reportes descargables.
@@ -61,6 +62,10 @@ jobs:
               git diff --stat "origin/${{ github.base_ref }}...HEAD"
             fi
           } | tee reporte/integracion.txt
+
+      - name: Verificar convenciones de rama y commits (Semana VII)
+        if: github.event_name == 'pull_request'
+        run: node ci/convenciones.mjs "${{ github.head_ref }}" "origin/${{ github.base_ref }}" 2>&1 | tee -a reporte/integracion.txt
 
       - name: Verificar tipos de TypeScript (el cambio compila)
         run: npm run tipos 2>&1 | tee -a reporte/integracion.txt
