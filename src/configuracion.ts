@@ -2,7 +2,7 @@
 // Cambiar la prioridad o quitar un canal es editar esta lista, no el Programador.
 
 import { ProgramadorRecordatorios } from "./ProgramadorRecordatorios.ts";
-import type { RepositorioRecordatorios, RepositorioUsuarios } from "./ProgramadorRecordatorios.ts";
+import type { OpcionesProgramador, RepositorioRecordatorios, RepositorioUsuarios } from "./ProgramadorRecordatorios.ts";
 import { CanalPushFCM } from "./canales/CanalPushFCM.ts";
 import type { ClienteFCM } from "./canales/CanalPushFCM.ts";
 import { CanalNotificacionLocal } from "./canales/CanalNotificacionLocal.ts";
@@ -18,11 +18,12 @@ export interface Dependencias {
   usuarios: RepositorioUsuarios;
 }
 
-export function crearProgramadorRecordatorios(d: Dependencias): ProgramadorRecordatorios {
+/** Semana VII (A2): `opciones` cambia la concurrencia o el timeout; por defecto 10 y 3 s. */
+export function crearProgramadorRecordatorios(d: Dependencias, opciones?: OpcionesProgramador): ProgramadorRecordatorios {
   const canales = [
     new CanalPushFCM(d.fcm),             // 1.º preferido
     new CanalNotificacionLocal(d.bandeja), // 2.º plan B del riesgo R3
     new CanalCorreo(d.correo),           // 3.º respaldo final
   ];
-  return new ProgramadorRecordatorios(canales, d.recordatorios, d.usuarios);
+  return new ProgramadorRecordatorios(canales, d.recordatorios, d.usuarios, opciones);
 }

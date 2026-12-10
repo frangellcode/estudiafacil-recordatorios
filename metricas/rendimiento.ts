@@ -1,14 +1,13 @@
-// Prueba de carga del ciclo del cron (procesarPendientes) sobre la versión v0.2.1.
+// Prueba de carga del ciclo del cron (procesarPendientes). Unidad IV: v0.2.1; Semana VII: v0.3.0 (A2).
 // Los servicios externos son dobles con latencia simulada, para medir el comportamiento
 // del componente con tiempos de respuesta parecidos a los reales.
 //
 // Uso: node metricas/rendimiento.ts
 
 import { performance } from "node:perf_hooks";
-import { ProgramadorRecordatorios } from "../src/ProgramadorRecordatorios.ts";
 import type { RepositorioRecordatorios, RepositorioUsuarios } from "../src/ProgramadorRecordatorios.ts";
 import { crearProgramadorRecordatorios } from "../src/configuracion.ts";
-import type { Recordatorio, ResultadoEnvio, Usuario } from "../src/modelos.ts";
+import type { Recordatorio, Usuario } from "../src/modelos.ts";
 
 const esperar = (ms: number) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
 
@@ -57,38 +56,12 @@ function crearEscenario(n: number, lat: Latencias) {
   return { deps, repo, ahora };
 }
 
-/**
- * Prototipo de la propuesta del plan de acción (A2): el mismo ciclo, pero con un
- * número limitado de avisos en vuelo a la vez. No forma parte de src/ (v0.2.1).
- */
-async function procesarConcurrente(
-  prog: ProgramadorRecordatorios, repo: RepositorioRecordatorios, usuarios: RepositorioUsuarios,
-  ahora: Date, limite: number,
-): Promise<ResultadoEnvio[]> {
-  const pendientes = await repo.pendientesHasta(ahora);
-  const resultados: ResultadoEnvio[] = new Array(pendientes.length);
-  let siguiente = 0;
-  const trabajador = async () => {
-    while (siguiente < pendientes.length) {
-      const i = siguiente++;
-      const r = pendientes[i];
-      try {
-        const u = await usuarios.buscar(r.idUsuario);
-        resultados[i] = u ? await prog.enviarAviso(r, u) : { exito: false, canal: "ninguno", detalle: "usuario no encontrado" };
-      } catch (e) {
-        resultados[i] = { exito: false, canal: "ninguno", detalle: String(e) };
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: limite }, trabajador));
-  return resultados;
-}
-
 const pct = (xs: number[], p: number) => xs[Math.min(xs.length - 1, Math.floor((p / 100) * xs.length))];
 
 async function medir(nombre: string, n: number, lat: Latencias, concurrencia = 1) {
-  const { deps, repo, ahora } = crearEscenario(n, lat);
-  const prog = crearProgramadorRecordatorios(deps);
+  const { deps, ahora } = crearEscenario(n, lat);
+  // Semana VII: la concurrencia ya es parte del componente (A2); concurrencia 1 = ciclo de la v0.2.x.
+  const prog = crearProgramadorRecordatorios(deps, { concurrencia });
 
   // tiempo por aviso: se envuelve enviarAviso para registrar la duración de cada llamada
   const tiempos: number[] = [];
@@ -96,9 +69,7 @@ async function medir(nombre: string, n: number, lat: Latencias, concurrencia = 1
   prog.enviarAviso = async (r, u) => { const t = performance.now(); const x = await original(r, u); tiempos.push(performance.now() - t); return x; };
 
   const t0 = performance.now();
-  const res = concurrencia === 1
-    ? await prog.procesarPendientes(ahora)
-    : await procesarConcurrente(prog, repo, deps.usuarios, ahora, concurrencia);
+  const res = await prog.procesarPendientes(ahora);
   const total = performance.now() - t0;
 
   tiempos.sort((a, b) => a - b);
@@ -114,20 +85,26 @@ async function medir(nombre: string, n: number, lat: Latencias, concurrencia = 1
   return { total, porMin };
 }
 
-console.log(`=== Prueba de carga del cron · v0.2.2 · Node ${process.version} · ${new Date().toISOString()} ===`);
+console.log(`=== Prueba de carga del cron · v${process.env.npm_package_version ?? "0.3.0"} · Node ${process.version} · ${new Date().toISOString()} ===`);
 console.log("Latencias simuladas (escenario realista): BD 2 ms por consulta, FCM 50 ms, bandeja 3 ms, SMTP 200 ms\n");
 
 console.log("E1. Costo propio del componente (servicios con latencia 0)");
 for (const n of [1_000, 10_000, 50_000]) await medir("E1 sin latencia externa", n, { bd: 0, fcm: 0, bandeja: 0, smtp: 0 });
 
 const real: Latencias = { bd: 2, fcm: 50, bandeja: 3, smtp: 200 };
-console.log("\nE2. Latencias realistas, Firebase disponible (procesamiento secuencial actual)");
+console.log("\nE2. Latencias realistas, Firebase disponible (concurrencia 1, como el ciclo de la v0.2.x)");
 for (const n of [50, 100, 200]) await medir("E2 secuencial, push OK", n, real);
 
 console.log("\nE3. Firebase caído: cada aviso espera el fallo de FCM y cae al plan B (bandeja local)");
 await medir("E3 secuencial, FCM caído (falla rápido)", 100, { ...real, fcmCaido: true });
 await medir("E3b secuencial, FCM caído (timeout 1 s)", 30, { ...real, fcm: 1000, fcmCaido: true });
 
-console.log("\nE4. Prototipo con concurrencia limitada (propuesta A2), mismas latencias que E2");
+console.log("\nE4. Concurrencia limitada (A2, ya en el componente), mismas latencias que E2");
 for (const c of [5, 10, 20]) await medir("E4 concurrente, push OK", 200, real, c);
 await medir("E4 concurrente, FCM caído", 100, { ...real, fcmCaido: true }, 10);
+
+console.log("\nE5. Meta A2: ciclo < 60 s con 3 000 avisos (concurrencia 10 por defecto)");
+await medir("E5 pico de 3 000 avisos, push OK", 3_000, real, 10);
+
+console.log("\nE6. Firebase colgado (responde a los 10 s): timeout de 3 s + circuit breaker");
+await medir("E6 FCM colgado, con A2", 300, { ...real, fcm: 10_000 }, 10);
