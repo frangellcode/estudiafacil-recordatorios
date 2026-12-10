@@ -36,6 +36,13 @@ const mutantes = [
   ["M20", P, "(recordatorio.intentos ?? 0) + 1", "(recordatorio.intentos ?? 0) + 0", "el intento fallido no se cuenta"],
   ["M21", P, "    r.intentos = 0; // A5", "    // A5", "reprogramar no devuelve los intentos"],
   ["M22", P, "    await this.recordatorios.guardar(recordatorio);\n    return sinEnvio(", "    return sinEnvio(", "el intento no se guarda en la BD"],
+  // Semana VII (A1): defectos típicos de la reserva del lote y del registro de envíos.
+  ["M23", P, "new Date(ahora.getTime() + RESERVA_MS)", "new Date(ahora.getTime())", "la reserva vence al instante: dos ciclos toman el mismo lote"],
+  ["M24", P, "export const RESERVA_MS = 5 * 60 * 1000;", "export const RESERVA_MS = 30 * 1000;", "reserva de 30 s: un ciclo lento pierde su lote"],
+  ["M25", P, "    if (!(await this.recordatorios.registrarEnvio(recordatorio))) return sinEnvio(\"otro ciclo ya está enviando este aviso\");\n", "", "sin registro en envios: el aviso se puede enviar dos veces"],
+  ["M26", P, "    await this.recordatorios.anularEnvio(recordatorio);\n", "", "un fallo deja el registro en envios y el aviso no se reintenta"],
+  ["M27", P, "    recordatorio.reservadoHasta = undefined;\n", "", "un fallo no libera la reserva y el reintento espera 5 min"],
+  ["M37", P, "    r.reservadoHasta = undefined; // A1 (revisión PR #3)", "    // A1 (revisión PR #3)", "reprogramar hereda la reserva y el aviso sale hasta 5 min tarde"],
   // Semana VII (A2): defectos típicos de la concurrencia, el timeout y el circuit breaker.
   ["M28", P, "Math.min(this.concurrencia, pendientes.length)", "Math.min(1, pendientes.length)", "el ciclo vuelve a ser secuencial"],
   ["M29", P, "export const CONCURRENCIA = 10;", "export const CONCURRENCIA = 50;", "sin límite real de avisos en vuelo"],

@@ -9,8 +9,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 - Estrategia de ramas, convenciones de commits y proceso de versiones (`CONTRIBUTING.md`).
 - Plantilla de pull request y responsables de revisión (`.github/CODEOWNERS`).
 - La etapa 1 de la CI verifica el nombre de la rama y el formato de los commits (`ci/convenciones.mjs`).
+- A1: cada ciclo del cron reserva su lote (`reservarPendientes`, `FOR UPDATE SKIP LOCKED`) por 5 minutos
+  y cada aviso se registra en `envios` con `UNIQUE (id_recordatorio, fecha_aviso)`: 0 duplicados con
+  ciclos solapados. Migración `bd/migraciones/001_a1_reserva_y_envios.sql`.
+
 - A2: el ciclo del cron procesa hasta 10 avisos a la vez, cada canal tiene un timeout de 3 s y
   un circuit breaker (5 fallos seguidos → se salta 60 s). 3 000 avisos en 16.7 s (meta < 60 s).
+
+### Cambiado
+- `RepositorioRecordatorios`: `pendientesHasta()` se reemplaza por `reservarPendientes()`,
+  `registrarEnvio()` y `anularEnvio()`. Los avisos con 5 intentos ya no se leen en cada ciclo.
 
 ## [0.2.3] - 2026-12-07
 ### Agregado
