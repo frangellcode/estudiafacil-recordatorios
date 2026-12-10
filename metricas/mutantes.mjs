@@ -28,7 +28,7 @@ const mutantes = [
   ["M13", P, "horasAntes ?? r.horasAntes", "horasAntes ?? 24", "reprogramar ignora la anticipación guardada"],
   ["M14", P, "if (r.cancelado) throw", "if (false) throw", "se puede reprogramar un aviso cancelado"],
   ["M15", P, "if (canales.length === 0) throw", "if (canales.length < 0) throw", "programador sin canales"],
-  ["M16", P, "resultados.push({ exito: false, canal: \"ninguno\", detalle: `recordatorio ${r.idRecordatorio}: ${mensajeError(error)}` });", "", "un error en el lote no deja rastro"],
+  ["M16", P, "return sinEnvio(`recordatorio ${r.idRecordatorio}: ${mensajeError(error)}`);", "return sinEnvio(\"\");", "un error en el lote no deja rastro"],
   ["M17", "src/canales/CanalCorreo.ts", "/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/", "/^[^\\s@]+@[^\\s@]+$/", "correo sin dominio .ext se acepta"],
   ["M18", "src/canales/CanalPushFCM.ts", "usuario.tokenDispositivo?.trim()", "usuario.tokenDispositivo", "token de solo espacios se acepta"],
   // Semana VI (A5): defectos típicos del límite de intentos.
@@ -36,6 +36,16 @@ const mutantes = [
   ["M20", P, "(recordatorio.intentos ?? 0) + 1", "(recordatorio.intentos ?? 0) + 0", "el intento fallido no se cuenta"],
   ["M21", P, "    r.intentos = 0; // A5", "    // A5", "reprogramar no devuelve los intentos"],
   ["M22", P, "    await this.recordatorios.guardar(recordatorio);\n    return sinEnvio(", "    return sinEnvio(", "el intento no se guarda en la BD"],
+  // Semana VII (A2): defectos típicos de la concurrencia, el timeout y el circuit breaker.
+  ["M28", P, "Math.min(this.concurrencia, pendientes.length)", "Math.min(1, pendientes.length)", "el ciclo vuelve a ser secuencial"],
+  ["M29", P, "export const CONCURRENCIA = 10;", "export const CONCURRENCIA = 50;", "sin límite real de avisos en vuelo"],
+  ["M30", P, "await conTimeout(canal.enviar(recordatorio, usuario), this.timeoutMs)", "await canal.enviar(recordatorio, usuario)", "un canal colgado bloquea el aviso"],
+  ["M31", P, "    if (!circuito.permite()) return", "    if (false) return", "con el circuito abierto se sigue llamando a Firebase"],
+  ["M32", P, "      circuito.exito();\n", "", "un éxito no reinicia la cuenta de fallos"],
+  ["M33", P, "      circuito.fallo();\n", "", "los fallos no se cuentan: el circuito nunca se abre"],
+  ["M34", "src/resiliencia/CircuitBreaker.ts", "this.fallosSeguidos >= FALLOS_PARA_ABRIR", "this.fallosSeguidos > FALLOS_PARA_ABRIR", "el circuito se abre en el 6.º fallo"],
+  ["M35", "src/resiliencia/CircuitBreaker.ts", "this.reloj() >= this.abiertoHasta", "this.reloj() > this.abiertoHasta", "la pausa dura un instante de más"],
+  ["M36", "src/resiliencia/CircuitBreaker.ts", "    this.abiertoHasta = 0;\n", "", "el circuito no se cierra al responder"],
 ];
 
 const base = process.cwd();
