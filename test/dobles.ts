@@ -2,6 +2,7 @@
 // Sustituyen a PostgreSQL, Firebase Cloud Messaging, la bandeja de avisos locales y el SMTP,
 // y además cuentan cuántas veces se llamó cada servicio para poder detectar duplicados.
 
+import { MAX_INTENTOS } from "../src/ProgramadorRecordatorios.ts";
 import type { RepositorioRecordatorios, RepositorioUsuarios } from "../src/ProgramadorRecordatorios.ts";
 import type { ClienteFCM } from "../src/canales/CanalPushFCM.ts";
 import type { BandejaAvisosLocales } from "../src/canales/CanalNotificacionLocal.ts";
@@ -9,7 +10,11 @@ import type { ServicioCorreo } from "../src/canales/CanalCorreo.ts";
 import type { CanalNotificacion } from "../src/canales/CanalNotificacion.ts";
 import type { Recordatorio, ResultadoEnvio, Usuario } from "../src/modelos.ts";
 
-/** Simula la tabla recordatorios de PostgreSQL (la secuencia de ids vive en la BD). */
+/**
+ * Simula las tablas recordatorios y envios de PostgreSQL (la secuencia de ids vive en la BD).
+ * Semana VII (A1): reservarPendientes() filtra y marca en el mismo paso, sin un await en medio,
+ * igual que el UPDATE ... FOR UPDATE SKIP LOCKED; envios es un conjunto con clave única.
+ */
 export class RepoMemoria implements RepositorioRecordatorios {
   datos = new Map<number, Recordatorio>();
   private secuencia = 0;
@@ -23,11 +28,23 @@ export class RepoMemoria implements RepositorioRecordatorios {
     this.datos.set(r.idRecordatorio, r);
   }
   async buscar(id: number) { return this.datos.get(id); }
-  async pendientesHasta(f: Date) {
-    return [...this.datos.values()]
-      .filter(r => !r.enviado && !r.cancelado && r.fechaAviso <= f)
-      .sort((a, b) => a.fechaAviso.getTime() - b.fechaAviso.getTime());
+  envios = new Set<string>();
+  private clave = (r: Recordatorio) => `${r.idRecordatorio}|${r.fechaAviso.toISOString()}`;
+  async reservarPendientes(ahora: Date, limite: number, reservaHasta: Date) {
+    const lote = [...this.datos.values()]
+      .filter(r => !r.enviado && !r.cancelado && (r.intentos ?? 0) < MAX_INTENTOS && r.fechaAviso <= ahora)
+      .filter(r => !(r.reservadoHasta && r.reservadoHasta > ahora)) // SKIP LOCKED
+      .sort((a, b) => a.fechaAviso.getTime() - b.fechaAviso.getTime())
+      .slice(0, limite);
+    for (const r of lote) r.reservadoHasta = reservaHasta;
+    return lote;
   }
+  async registrarEnvio(r: Recordatorio) {
+    if (this.envios.has(this.clave(r))) return false; // violación de UNIQUE
+    this.envios.add(this.clave(r));
+    return true;
+  }
+  async anularEnvio(r: Recordatorio) { this.envios.delete(this.clave(r)); }
 }
 
 /** Simula la tabla usuarios. Un id en `idsConError` hace que la consulta falle. */

@@ -16,9 +16,12 @@ class RepoMemoria implements RepositorioRecordatorios {
   async nuevoId() { return ++this.secuencia; } // agregado en la v0.2.1 (NC-08)
   async guardar(r: Recordatorio) { this.datos.set(r.idRecordatorio, r); }
   async buscar(id: number) { return this.datos.get(id); }
-  async pendientesHasta(f: Date) {
+  // Semana VII (A1): la interfaz cambió de pendientesHasta() a reservarPendientes() + envios.
+  async reservarPendientes(f: Date) {
     return [...this.datos.values()].filter(r => !r.enviado && !r.cancelado && r.fechaAviso <= f);
   }
+  async registrarEnvio() { return true; }
+  async anularEnvio() {}
 }
 const ana: Usuario = { idUsuario: 1, nombre: "Ana", correo: "ana@correo.com", tokenDispositivo: "tok-123" };
 const usuarios: RepositorioUsuarios = { buscar: async id => (id === 1 ? ana : undefined) };

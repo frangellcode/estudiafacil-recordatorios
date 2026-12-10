@@ -10,7 +10,17 @@ export interface RepositorioRecordatorios {
   nuevoId(): Promise<number>;
   guardar(r: Recordatorio): Promise<void>;
   buscar(idRecordatorio: number): Promise<Recordatorio | undefined>;
-  pendientesHasta(fecha: Date): Promise<Recordatorio[]>;
+  /**
+   * Semana VII (A1): toma de forma atómica hasta `limite` avisos vencidos, no agotados y sin
+   * reserva vigente, y les pone `reservadoHasta`. Dos ciclos del cron solapados nunca reciben
+   * el mismo aviso. En PostgreSQL es un UPDATE sobre un SELECT ... FOR UPDATE SKIP LOCKED
+   * (bd/migraciones/001_a1_reserva_y_envios.sql). Reemplaza a pendientesHasta().
+   */
+  reservarPendientes(ahora: Date, limite: number, reservaHasta: Date): Promise<Recordatorio[]>;
+  /** A1: INSERT en envios con UNIQUE (id_recordatorio, fecha_aviso); false si ya existía. */
+  registrarEnvio(r: Recordatorio): Promise<boolean>;
+  /** A1: borra ese registro de envios cuando ningún canal entregó, para poder reintentar. */
+  anularEnvio(r: Recordatorio): Promise<void>;
 }
 
 export interface RepositorioUsuarios {
@@ -21,6 +31,9 @@ const MS_POR_HORA = 60 * 60 * 1000;
 export const HORAS_ANTES_MAX = 168; // una semana
 /** Semana VI (A5): después de 5 ciclos sin entrega, el aviso deja de reintentarse. */
 export const MAX_INTENTOS = 5;
+/** Semana VII (A1): avisos que toma un ciclo del cron y cuánto dura su reserva. */
+export const LOTE_MAX = 500;
+export const RESERVA_MS = 5 * 60 * 1000;
 
 const mensajeError = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -138,6 +151,7 @@ export class ProgramadorRecordatorios {
     r.enviado = false;
     r.canalUsado = undefined;
     r.intentos = 0; // A5: la tarea cambió, el aviso vuelve a tener sus 5 intentos
+    r.reservadoHasta = undefined; // A1 (revisión PR #3): el aviso nuevo no hereda la reserva del anterior
     await this.recordatorios.guardar(r);
     return r;
   }
@@ -164,6 +178,8 @@ export class ProgramadorRecordatorios {
   async enviarAviso(recordatorio: Recordatorio, usuario: Usuario): Promise<ResultadoEnvio> {
     const bloqueo = motivoBloqueo(recordatorio);
     if (bloqueo) return sinEnvio(bloqueo);
+    // A1: segunda barrera contra duplicados. Solo un proceso puede registrar este aviso en envios.
+    if (!(await this.recordatorios.registrarEnvio(recordatorio))) return sinEnvio("otro ciclo ya está enviando este aviso");
 
     const { entrega, fallos } = await this.recorrerCanales(recordatorio, usuario);
     // Ningún canal funcionó: queda pendiente para el próximo ciclo y cuenta un intento (A5).
@@ -171,9 +187,14 @@ export class ProgramadorRecordatorios {
     return this.registrarEntrega(recordatorio, entrega.canal, entrega.resultado);
   }
 
-  /** A5: cuenta el intento fallido para que el aviso no se reintente para siempre. */
+  /**
+   * A5: cuenta el intento fallido para que el aviso no se reintente para siempre.
+   * A1: libera la reserva y el registro de envios para que el próximo ciclo lo vuelva a tomar.
+   */
   private async registrarFallo(recordatorio: Recordatorio, fallos: string[]): Promise<ResultadoEnvio> {
     recordatorio.intentos = (recordatorio.intentos ?? 0) + 1;
+    recordatorio.reservadoHasta = undefined;
+    await this.recordatorios.anularEnvio(recordatorio);
     await this.recordatorios.guardar(recordatorio);
     return sinEnvio(fallos.join(" | ") || "ningún canal disponible");
   }
@@ -204,9 +225,13 @@ export class ProgramadorRecordatorios {
     return resultado;
   }
 
-  /** Lo ejecuta una tarea programada (cron) cada minuto. */
+  /**
+   * Lo ejecuta una tarea programada (cron) cada minuto.
+   * A1: el ciclo reserva su lote; si el proceso muere, la reserva vence a los 5 minutos.
+   */
   async procesarPendientes(ahora: Date): Promise<ResultadoEnvio[]> {
-    const pendientes = await this.recordatorios.pendientesHasta(ahora);
+    const reservaHasta = new Date(ahora.getTime() + RESERVA_MS);
+    const pendientes = await this.recordatorios.reservarPendientes(ahora, LOTE_MAX, reservaHasta);
     const resultados: ResultadoEnvio[] = [];
     for (const r of pendientes) {
       // NC-07: un recordatorio con problemas no detiene el resto del lote.
