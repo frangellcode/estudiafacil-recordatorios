@@ -27,3 +27,10 @@ npm run ci:mutantes
 `.github/workflows/ci.yml` se ejecuta en cada push a `main` y en cada pull request:
 integración (dependencias fijadas + `tsc`), pruebas con cobertura 100 %, calidad
 (CC ≤ 5 y mutación ≥ 90 %) y resultados (resumen y reportes descargables).
+
+## Gestión de configuración
+
+`main` está protegida: los cambios entran solo por pull request desde ramas de trabajo
+(`evolutivo/`, `correctivo/`, `perfectivo/`, `adaptativo/`, `proceso/`, `version/`), con la CI en verde
+y la revisión resuelta. Cada versión es una etiqueta `vX.Y.Z` con su Release y su entrada en
+[`CHANGELOG.md`](CHANGELOG.md). Las reglas completas están en [`CONTRIBUTING.md`](CONTRIBUTING.md).
