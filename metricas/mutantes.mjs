@@ -41,10 +41,10 @@ const mutantes = [
   ["M24", P, "export const RESERVA_MS = 5 * 60 * 1000;", "export const RESERVA_MS = 30 * 1000;", "reserva de 30 s: un ciclo lento pierde su lote"],
   ["M25", P, "    if (!(await this.recordatorios.registrarEnvio(recordatorio))) return sinEnvio(\"otro ciclo ya está enviando este aviso\");\n", "", "sin registro en envios: el aviso se puede enviar dos veces"],
   ["M26", P, "    await this.recordatorios.anularEnvio(recordatorio);\n", "", "un fallo deja el registro en envios y el aviso no se reintenta"],
-  ["M27", P, "    recordatorio.reservadoHasta = undefined;\n", "", "un fallo no libera la reserva y el reintento espera 5 min"],
+  ["M27", P, "    recordatorio.reservadoHasta = reintentarDesde;\n", "", "un fallo no libera la reserva y el reintento espera 5 min"],
   ["M37", P, "    r.reservadoHasta = undefined; // A1 (revisión PR #3)", "    // A1 (revisión PR #3)", "reprogramar hereda la reserva y el aviso sale hasta 5 min tarde"],
   // Semana VII (A2): defectos típicos de la concurrencia, el timeout y el circuit breaker.
-  ["M28", P, "Math.min(this.concurrencia, pendientes.length)", "Math.min(1, pendientes.length)", "el ciclo vuelve a ser secuencial"],
+  ["M28", P, "Math.min(this.concurrencia, lote.length)", "Math.min(1, lote.length)", "el ciclo vuelve a ser secuencial"],
   ["M29", P, "export const CONCURRENCIA = 10;", "export const CONCURRENCIA = 50;", "sin límite real de avisos en vuelo"],
   ["M30", P, "await conTimeout(canal.enviar(recordatorio, usuario), this.timeoutMs)", "await canal.enviar(recordatorio, usuario)", "un canal colgado bloquea el aviso"],
   ["M31", P, "    if (!circuito.permite()) return", "    if (false) return", "con el circuito abierto se sigue llamando a Firebase"],
@@ -52,6 +52,13 @@ const mutantes = [
   ["M33", P, "      circuito.fallo();\n", "", "los fallos no se cuentan: el circuito nunca se abre"],
   ["M34", "src/resiliencia/CircuitBreaker.ts", "this.fallosSeguidos >= FALLOS_PARA_ABRIR", "this.fallosSeguidos > FALLOS_PARA_ABRIR", "el circuito se abre en el 6.º fallo"],
   ["M35", "src/resiliencia/CircuitBreaker.ts", "this.reloj() >= this.abiertoHasta", "this.reloj() > this.abiertoHasta", "la pausa dura un instante de más"],
+  // Semana VIII (A6): defectos típicos del vaciado de la cola por lotes.
+  ["M38", P, "while (lote.length === LOTE_MAX && this.reloj() < limite)", "while (false)", "el ciclo vuelve a procesar un solo lote (v0.3.0)"],
+  ["M39", P, "lote.length === LOTE_MAX && this.reloj() < limite", "lote.length === LOTE_MAX", "sin presupuesto: el ciclo puede durar más de un minuto"],
+  ["M40", P, "new Date(ahora.getTime() + ESPERA_REINTENTO_MS)", "new Date(ahora.getTime())", "un aviso fallido gasta sus 5 intentos en un solo ciclo"],
+  ["M41", P, "export const ESPERA_REINTENTO_MS = 30_000;", "export const ESPERA_REINTENTO_MS = 90_000;", "el reintento se salta el próximo ciclo"],
+  ["M42", P, "export const PRESUPUESTO_MS = 45_000;", "export const PRESUPUESTO_MS = 90_000;", "el presupuesto supera el periodo del cron"],
+  ["M43", P, "this.reloj() < limite", "this.reloj() <= limite", "se empieza un lote con el presupuesto agotado"],
 ];
 
 const base = process.cwd();
