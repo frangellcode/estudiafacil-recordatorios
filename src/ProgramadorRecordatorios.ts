@@ -36,6 +36,13 @@ export const MAX_INTENTOS = 5;
 /** Semana VII (A1): avisos que toma un ciclo del cron y cuánto dura su reserva. */
 export const LOTE_MAX = 500;
 export const RESERVA_MS = 5 * 60 * 1000;
+/**
+ * Semana VIII (A6): el ciclo toma lotes hasta vaciar la cola, pero no empieza otro después de 45 s,
+ * para terminar antes del siguiente minuto. Un aviso que falla espera 30 s: no se reintenta en el
+ * mismo ciclo (gastaría sus 5 intentos en segundos), sino en el próximo.
+ */
+export const PRESUPUESTO_MS = 45_000;
+export const ESPERA_REINTENTO_MS = 30_000;
 /** Semana VII (A2): avisos en vuelo a la vez y espera máxima por canal. */
 export const CONCURRENCIA = 10;
 export const TIMEOUT_MS = 3_000;
@@ -43,7 +50,7 @@ export const TIMEOUT_MS = 3_000;
 export interface OpcionesProgramador {
   concurrencia?: number;
   timeoutMs?: number;
-  reloj?: () => number; // para el circuit breaker; las pruebas usan un reloj falso
+  reloj?: () => number; // para el circuit breaker y el presupuesto del ciclo; las pruebas usan un reloj falso
 }
 
 const mensajeError = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -103,6 +110,7 @@ export class ProgramadorRecordatorios {
   private readonly usuarios: RepositorioUsuarios;
   private readonly concurrencia: number;
   private readonly timeoutMs: number;
+  private readonly reloj: () => number;
   private readonly circuitos: Map<CanalNotificacion, CircuitBreaker>; // A2: uno por canal
 
   constructor(
@@ -117,7 +125,8 @@ export class ProgramadorRecordatorios {
     this.usuarios = usuarios;
     this.concurrencia = opciones.concurrencia ?? CONCURRENCIA;
     this.timeoutMs = opciones.timeoutMs ?? TIMEOUT_MS;
-    this.circuitos = new Map(canales.map((c) => [c, new CircuitBreaker(opciones.reloj)]));
+    this.reloj = opciones.reloj ?? Date.now;
+    this.circuitos = new Map(canales.map((c) => [c, new CircuitBreaker(this.reloj)]));
   }
 
   /** RF-03 / UC1: crea el recordatorio X horas antes de la fecha límite de la tarea. */
@@ -180,8 +189,9 @@ export class ProgramadorRecordatorios {
    * UC5: envía el aviso por el primer canal que lo entregue.
    * Unidad V (A3): se extrajeron motivoBloqueo(), recorrerCanales(), intentarCanal() y
    * registrarEntrega(); el comportamiento es el mismo de la v0.2.1 (pruebas MT-01).
+   * A6: `reintentarDesde` es la hora antes de la cual ningún ciclo debe volver a tomarlo si falla.
    */
-  async enviarAviso(recordatorio: Recordatorio, usuario: Usuario): Promise<ResultadoEnvio> {
+  async enviarAviso(recordatorio: Recordatorio, usuario: Usuario, reintentarDesde?: Date): Promise<ResultadoEnvio> {
     const bloqueo = motivoBloqueo(recordatorio);
     if (bloqueo) return sinEnvio(bloqueo);
     // A1: segunda barrera contra duplicados. Solo un proceso puede registrar este aviso en envios.
@@ -189,17 +199,17 @@ export class ProgramadorRecordatorios {
 
     const { entrega, fallos } = await this.recorrerCanales(recordatorio, usuario);
     // Ningún canal funcionó: queda pendiente para el próximo ciclo y cuenta un intento (A5).
-    if (!entrega) return this.registrarFallo(recordatorio, fallos);
+    if (!entrega) return this.registrarFallo(recordatorio, fallos, reintentarDesde);
     return this.registrarEntrega(recordatorio, entrega.canal, entrega.resultado);
   }
 
   /**
    * A5: cuenta el intento fallido para que el aviso no se reintente para siempre.
-   * A1: libera la reserva y el registro de envios para que el próximo ciclo lo vuelva a tomar.
+   * A1: libera el registro de envios y acorta la reserva para que el próximo ciclo lo vuelva a tomar (A6).
    */
-  private async registrarFallo(recordatorio: Recordatorio, fallos: string[]): Promise<ResultadoEnvio> {
+  private async registrarFallo(recordatorio: Recordatorio, fallos: string[], reintentarDesde?: Date): Promise<ResultadoEnvio> {
     recordatorio.intentos = (recordatorio.intentos ?? 0) + 1;
-    recordatorio.reservadoHasta = undefined;
+    recordatorio.reservadoHasta = reintentarDesde;
     await this.recordatorios.anularEnvio(recordatorio);
     await this.recordatorios.guardar(recordatorio);
     return sinEnvio(fallos.join(" | ") || "ningún canal disponible");
@@ -254,29 +264,42 @@ export class ProgramadorRecordatorios {
   /**
    * Lo ejecuta una tarea programada (cron) cada minuto.
    * A1: el ciclo reserva su lote; si el proceso muere, la reserva vence a los 5 minutos.
-   * A2: hasta CONCURRENCIA avisos en vuelo a la vez; los resultados conservan el orden del lote.
+   * A6: después de un lote lleno toma otro, hasta vaciar la cola o agotar el presupuesto de tiempo.
+   * `ahora` no cambia durante el ciclo, así que un aviso fallido no puede volver a entrar en él.
    */
   async procesarPendientes(ahora: Date): Promise<ResultadoEnvio[]> {
+    const limite = this.reloj() + PRESUPUESTO_MS;
     const reservaHasta = new Date(ahora.getTime() + RESERVA_MS);
-    const pendientes = await this.recordatorios.reservarPendientes(ahora, LOTE_MAX, reservaHasta);
-    const resultados: ResultadoEnvio[] = new Array(pendientes.length);
+    const reintentarDesde = new Date(ahora.getTime() + ESPERA_REINTENTO_MS);
+    const resultados: ResultadoEnvio[] = [];
+    let lote: Recordatorio[];
+    do {
+      lote = await this.recordatorios.reservarPendientes(ahora, LOTE_MAX, reservaHasta);
+      resultados.push(...(await this.procesarLote(lote, reintentarDesde)));
+    } while (lote.length === LOTE_MAX && this.reloj() < limite);
+    return resultados;
+  }
+
+  /** A2: hasta CONCURRENCIA avisos en vuelo a la vez; los resultados conservan el orden del lote. */
+  private async procesarLote(lote: Recordatorio[], reintentarDesde: Date): Promise<ResultadoEnvio[]> {
+    const resultados: ResultadoEnvio[] = new Array(lote.length);
     let siguiente = 0;
     const trabajador = async () => {
-      while (siguiente < pendientes.length) {
+      while (siguiente < lote.length) {
         const i = siguiente++;
-        resultados[i] = await this.procesarUno(pendientes[i]);
+        resultados[i] = await this.procesarUno(lote[i], reintentarDesde);
       }
     };
-    await Promise.all(Array.from({ length: Math.min(this.concurrencia, pendientes.length) }, trabajador));
+    await Promise.all(Array.from({ length: Math.min(this.concurrencia, lote.length) }, trabajador));
     return resultados;
   }
 
   /** NC-07: un recordatorio con problemas no detiene el resto del lote. */
-  private async procesarUno(r: Recordatorio): Promise<ResultadoEnvio> {
+  private async procesarUno(r: Recordatorio, reintentarDesde: Date): Promise<ResultadoEnvio> {
     try {
       const usuario = await this.usuarios.buscar(r.idUsuario);
       if (!usuario) return sinEnvio(`usuario ${r.idUsuario} no encontrado`);
-      return await this.enviarAviso(r, usuario);
+      return await this.enviarAviso(r, usuario, reintentarDesde);
     } catch (error) {
       return sinEnvio(`recordatorio ${r.idRecordatorio}: ${mensajeError(error)}`);
     }

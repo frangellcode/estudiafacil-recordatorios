@@ -28,7 +28,10 @@ describe("MT-04 · A5: límite de intentos de envío", () => {
     const { p } = crear([canal]);
     const r = await p.programarAviso(10, 1, "Tarea", fechaLimite);
     let ultimo;
-    for (let ciclo = 1; ciclo <= MAX_INTENTOS + 2; ciclo++) ultimo = await p.procesarPendientes(despues);
+    for (let ciclo = 1; ciclo <= MAX_INTENTOS + 2; ciclo++) {
+      // Semana VIII (A6): cada ciclo tiene su hora; dentro del mismo minuto no hay reintento.
+      ultimo = await p.procesarPendientes(new Date(despues.getTime() + (ciclo - 1) * 60_000));
+    }
     assert.equal(MAX_INTENTOS, 5);
     assert.equal(canal.llamadas, 5);
     assert.equal(r.intentos, 5);
