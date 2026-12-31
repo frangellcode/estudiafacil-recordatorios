@@ -19,8 +19,12 @@ export interface RepositorioRecordatorios {
    * (bd/migraciones/001_a1_reserva_y_envios.sql). Reemplaza a pendientesHasta().
    */
   reservarPendientes(ahora: Date, limite: number, reservaHasta: Date): Promise<Recordatorio[]>;
-  /** A1: INSERT en envios con UNIQUE (id_recordatorio, fecha_aviso); false si ya existía. */
-  registrarEnvio(r: Recordatorio): Promise<boolean>;
+  /**
+   * A1: INSERT en envios con UNIQUE (id_recordatorio, fecha_aviso); false si ya existía.
+   * NC-11: un registro con fecha `abandonadoDesde` o anterior quedó de un proceso que se cayó sin
+   * entregar; se retoma (se actualiza a `ahora`) y devuelve true.
+   */
+  registrarEnvio(r: Recordatorio, ahora: Date, abandonadoDesde: Date): Promise<boolean>;
   /** A1: borra ese registro de envios cuando ningún canal entregó, para poder reintentar. */
   anularEnvio(r: Recordatorio): Promise<void>;
 }
@@ -98,11 +102,16 @@ function motivoBloqueo(r: Recordatorio): string | undefined {
   return undefined;
 }
 
+interface Entrega { canal: CanalNotificacion; resultado: ResultadoEnvio }
+
 /** Lo que dejó el recorrido por los canales: la entrega (si la hubo) y los fallos previos. */
 interface Recorrido {
-  entrega?: { canal: CanalNotificacion; resultado: ResultadoEnvio };
+  entrega?: Entrega;
   fallos: string[];
 }
+
+/** Identifica un aviso igual que la clave UNIQUE de envios. */
+const claveAviso = (r: Recordatorio) => `${r.idRecordatorio}|${r.fechaAviso.getTime()}`;
 
 export class ProgramadorRecordatorios {
   private readonly canales: CanalNotificacion[]; // orden = prioridad
@@ -112,6 +121,8 @@ export class ProgramadorRecordatorios {
   private readonly timeoutMs: number;
   private readonly reloj: () => number;
   private readonly circuitos: Map<CanalNotificacion, CircuitBreaker>; // A2: uno por canal
+  /** NC-06 y NC-11: avisos entregados cuyo estado no se pudo guardar; solo falta guardarlos. */
+  private readonly entregadosSinGuardar = new Map<string, Entrega>();
 
   constructor(
     canales: CanalNotificacion[],
@@ -189,27 +200,32 @@ export class ProgramadorRecordatorios {
    * UC5: envía el aviso por el primer canal que lo entregue.
    * Unidad V (A3): se extrajeron motivoBloqueo(), recorrerCanales(), intentarCanal() y
    * registrarEntrega(); el comportamiento es el mismo de la v0.2.1 (pruebas MT-01).
-   * A6: `reintentarDesde` es la hora antes de la cual ningún ciclo debe volver a tomarlo si falla.
+   * `ciclo` es la hora del ciclo del cron que lo envía.
    */
-  async enviarAviso(recordatorio: Recordatorio, usuario: Usuario, reintentarDesde?: Date): Promise<ResultadoEnvio> {
+  async enviarAviso(recordatorio: Recordatorio, usuario: Usuario, ciclo = new Date(this.reloj())): Promise<ResultadoEnvio> {
     const bloqueo = motivoBloqueo(recordatorio);
     if (bloqueo) return sinEnvio(bloqueo);
+    const entregado = this.entregadosSinGuardar.get(claveAviso(recordatorio));
+    if (entregado) return this.registrarEntrega(recordatorio, entregado);
     // A1: segunda barrera contra duplicados. Solo un proceso puede registrar este aviso en envios.
-    if (!(await this.recordatorios.registrarEnvio(recordatorio))) return sinEnvio("otro ciclo ya está enviando este aviso");
+    // NC-11: un registro tan viejo como la reserva es de un proceso que se cayó, y se retoma.
+    const abandonadoDesde = new Date(ciclo.getTime() - RESERVA_MS);
+    const registrado = await this.recordatorios.registrarEnvio(recordatorio, ciclo, abandonadoDesde);
+    if (!registrado) return sinEnvio("otro ciclo ya está enviando este aviso");
 
     const { entrega, fallos } = await this.recorrerCanales(recordatorio, usuario);
     // Ningún canal funcionó: queda pendiente para el próximo ciclo y cuenta un intento (A5).
-    if (!entrega) return this.registrarFallo(recordatorio, fallos, reintentarDesde);
-    return this.registrarEntrega(recordatorio, entrega.canal, entrega.resultado);
+    if (!entrega) return this.registrarFallo(recordatorio, fallos, ciclo);
+    return this.registrarEntrega(recordatorio, entrega);
   }
 
   /**
    * A5: cuenta el intento fallido para que el aviso no se reintente para siempre.
    * A1: libera el registro de envios y acorta la reserva para que el próximo ciclo lo vuelva a tomar (A6).
    */
-  private async registrarFallo(recordatorio: Recordatorio, fallos: string[], reintentarDesde?: Date): Promise<ResultadoEnvio> {
+  private async registrarFallo(recordatorio: Recordatorio, fallos: string[], ciclo: Date): Promise<ResultadoEnvio> {
     recordatorio.intentos = (recordatorio.intentos ?? 0) + 1;
-    recordatorio.reservadoHasta = reintentarDesde;
+    recordatorio.reservadoHasta = new Date(ciclo.getTime() + ESPERA_REINTENTO_MS);
     await this.recordatorios.anularEnvio(recordatorio);
     await this.recordatorios.guardar(recordatorio);
     return sinEnvio(fallos.join(" | ") || "ningún canal disponible");
@@ -247,15 +263,19 @@ export class ProgramadorRecordatorios {
     }
   }
 
-  /** NC-06: el aviso YA llegó. Un error al guardar no debe hacer que se pruebe otro canal. */
-  private async registrarEntrega(
-    recordatorio: Recordatorio, canal: CanalNotificacion, resultado: ResultadoEnvio,
-  ): Promise<ResultadoEnvio> {
+  /**
+   * NC-06: el aviso YA llegó. Un error al guardar no debe hacer que se pruebe otro canal.
+   * Se recuerda la entrega para guardarla, sin repetir el envío, cuando un ciclo lo vuelva a tomar.
+   */
+  private async registrarEntrega(recordatorio: Recordatorio, entrega: Entrega): Promise<ResultadoEnvio> {
+    const { canal, resultado } = entrega;
     recordatorio.enviado = true;
     recordatorio.canalUsado = canal.nombre;
     try {
       await this.recordatorios.guardar(recordatorio);
+      this.entregadosSinGuardar.delete(claveAviso(recordatorio));
     } catch (error) {
+      this.entregadosSinGuardar.set(claveAviso(recordatorio), entrega);
       return { ...resultado, detalle: `entregado, pero no se pudo guardar el estado: ${mensajeError(error)}` };
     }
     return resultado;
@@ -270,36 +290,42 @@ export class ProgramadorRecordatorios {
   async procesarPendientes(ahora: Date): Promise<ResultadoEnvio[]> {
     const limite = this.reloj() + PRESUPUESTO_MS;
     const reservaHasta = new Date(ahora.getTime() + RESERVA_MS);
-    const reintentarDesde = new Date(ahora.getTime() + ESPERA_REINTENTO_MS);
     const resultados: ResultadoEnvio[] = [];
     let lote: Recordatorio[];
     do {
       lote = await this.recordatorios.reservarPendientes(ahora, LOTE_MAX, reservaHasta);
-      resultados.push(...(await this.procesarLote(lote, reintentarDesde)));
+      resultados.push(...(await this.procesarLote(lote, ahora)));
     } while (lote.length === LOTE_MAX && this.reloj() < limite);
     return resultados;
   }
 
   /** A2: hasta CONCURRENCIA avisos en vuelo a la vez; los resultados conservan el orden del lote. */
-  private async procesarLote(lote: Recordatorio[], reintentarDesde: Date): Promise<ResultadoEnvio[]> {
+  private async procesarLote(lote: Recordatorio[], ciclo: Date): Promise<ResultadoEnvio[]> {
     const resultados: ResultadoEnvio[] = new Array(lote.length);
     let siguiente = 0;
     const trabajador = async () => {
       while (siguiente < lote.length) {
         const i = siguiente++;
-        resultados[i] = await this.procesarUno(lote[i], reintentarDesde);
+        resultados[i] = await this.procesarUno(lote[i], ciclo);
       }
     };
     await Promise.all(Array.from({ length: Math.min(this.concurrencia, lote.length) }, trabajador));
     return resultados;
   }
 
+  /** A7: el usuario se eliminó. Se cancela el aviso para que ningún ciclo lo vuelva a tomar. */
+  private async cancelarHuerfano(r: Recordatorio): Promise<ResultadoEnvio> {
+    r.cancelado = true;
+    await this.recordatorios.guardar(r);
+    return sinEnvio(`usuario ${r.idUsuario} no encontrado`);
+  }
+
   /** NC-07: un recordatorio con problemas no detiene el resto del lote. */
-  private async procesarUno(r: Recordatorio, reintentarDesde: Date): Promise<ResultadoEnvio> {
+  private async procesarUno(r: Recordatorio, ciclo: Date): Promise<ResultadoEnvio> {
     try {
       const usuario = await this.usuarios.buscar(r.idUsuario);
-      if (!usuario) return sinEnvio(`usuario ${r.idUsuario} no encontrado`);
-      return await this.enviarAviso(r, usuario, reintentarDesde);
+      if (!usuario) return await this.cancelarHuerfano(r);
+      return await this.enviarAviso(r, usuario, ciclo);
     } catch (error) {
       return sinEnvio(`recordatorio ${r.idRecordatorio}: ${mensajeError(error)}`);
     }

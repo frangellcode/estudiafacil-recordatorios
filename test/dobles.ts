@@ -28,7 +28,7 @@ export class RepoMemoria implements RepositorioRecordatorios {
     this.datos.set(r.idRecordatorio, r);
   }
   async buscar(id: number) { return this.datos.get(id); }
-  envios = new Set<string>();
+  envios = new Map<string, Date>(); // clave UNIQUE → registrado_en
   private clave = (r: Recordatorio) => `${r.idRecordatorio}|${r.fechaAviso.toISOString()}`;
   async reservarPendientes(ahora: Date, limite: number, reservaHasta: Date) {
     const lote = [...this.datos.values()]
@@ -39,9 +39,10 @@ export class RepoMemoria implements RepositorioRecordatorios {
     for (const r of lote) r.reservadoHasta = reservaHasta;
     return lote;
   }
-  async registrarEnvio(r: Recordatorio) {
-    if (this.envios.has(this.clave(r))) return false; // violación de UNIQUE
-    this.envios.add(this.clave(r));
+  async registrarEnvio(r: Recordatorio, ahora: Date, abandonadoDesde: Date) {
+    const previo = this.envios.get(this.clave(r));
+    if (previo && previo > abandonadoDesde) return false; // violación de UNIQUE
+    this.envios.set(this.clave(r), ahora);
     return true;
   }
   async anularEnvio(r: Recordatorio) { this.envios.delete(this.clave(r)); }
