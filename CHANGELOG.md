@@ -5,8 +5,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 
 ## [Sin publicar]
 
-### Pendiente (v0.4.0)
-- Cancelar los avisos de un usuario eliminado (hoy quedan reservados y se reintentan cada 5 minutos; revisión del PR #3).
+### Corregido (v1.0.0)
+- NC-11: si el proceso se caía después de registrar un envío y antes de entregarlo, el aviso no salía
+  nunca. Ahora se retoma cuando vence la reserva (5 minutos).
+- NC-06: si la base de datos falla después de una entrega, el siguiente ciclo completa el guardado sin
+  repetir el envío.
+- A7: el aviso de un usuario eliminado se cancela en el primer ciclo, en vez de tomarse cada 5 minutos.
+
+### Cambiado (v1.0.0)
+- `RepositorioRecordatorios.registrarEnvio()` recibe la hora del ciclo y la hora desde la que un registro se
+  considera abandonado.
+- El análisis de mutantes prueba varios a la vez.
 
 ## [0.3.1] - 2026-12-31
 

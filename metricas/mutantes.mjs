@@ -7,9 +7,9 @@
 // Unidad V: los fragmentos M07, M09 y M10 se ajustaron al código refactorizado (mismo defecto).
 
 import { cpSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 
 const P = "src/ProgramadorRecordatorios.ts";
 const mutantes = [
@@ -39,9 +39,9 @@ const mutantes = [
   // Semana VII (A1): defectos típicos de la reserva del lote y del registro de envíos.
   ["M23", P, "new Date(ahora.getTime() + RESERVA_MS)", "new Date(ahora.getTime())", "la reserva vence al instante: dos ciclos toman el mismo lote"],
   ["M24", P, "export const RESERVA_MS = 5 * 60 * 1000;", "export const RESERVA_MS = 30 * 1000;", "reserva de 30 s: un ciclo lento pierde su lote"],
-  ["M25", P, "    if (!(await this.recordatorios.registrarEnvio(recordatorio))) return sinEnvio(\"otro ciclo ya está enviando este aviso\");\n", "", "sin registro en envios: el aviso se puede enviar dos veces"],
+  ["M25", P, "    if (!registrado) return sinEnvio(\"otro ciclo ya está enviando este aviso\");\n", "", "sin registro en envios: el aviso se puede enviar dos veces"],
   ["M26", P, "    await this.recordatorios.anularEnvio(recordatorio);\n", "", "un fallo deja el registro en envios y el aviso no se reintenta"],
-  ["M27", P, "    recordatorio.reservadoHasta = reintentarDesde;\n", "", "un fallo no libera la reserva y el reintento espera 5 min"],
+  ["M27", P, "    recordatorio.reservadoHasta = new Date(ciclo.getTime() + ESPERA_REINTENTO_MS);\n", "", "un fallo no libera la reserva y el reintento espera 5 min"],
   ["M37", P, "    r.reservadoHasta = undefined; // A1 (revisión PR #3)", "    // A1 (revisión PR #3)", "reprogramar hereda la reserva y el aviso sale hasta 5 min tarde"],
   // Semana VII (A2): defectos típicos de la concurrencia, el timeout y el circuit breaker.
   ["M28", P, "Math.min(this.concurrencia, lote.length)", "Math.min(1, lote.length)", "el ciclo vuelve a ser secuencial"],
@@ -55,31 +55,52 @@ const mutantes = [
   // Semana VIII (A6): defectos típicos del vaciado de la cola por lotes.
   ["M38", P, "while (lote.length === LOTE_MAX && this.reloj() < limite)", "while (false)", "el ciclo vuelve a procesar un solo lote (v0.3.0)"],
   ["M39", P, "lote.length === LOTE_MAX && this.reloj() < limite", "lote.length === LOTE_MAX", "sin presupuesto: el ciclo puede durar más de un minuto"],
-  ["M40", P, "new Date(ahora.getTime() + ESPERA_REINTENTO_MS)", "new Date(ahora.getTime())", "un aviso fallido gasta sus 5 intentos en un solo ciclo"],
+  ["M40", P, "new Date(ciclo.getTime() + ESPERA_REINTENTO_MS)", "new Date(ciclo.getTime())", "un aviso fallido gasta sus 5 intentos en un solo ciclo"],
   ["M41", P, "export const ESPERA_REINTENTO_MS = 30_000;", "export const ESPERA_REINTENTO_MS = 90_000;", "el reintento se salta el próximo ciclo"],
   ["M42", P, "export const PRESUPUESTO_MS = 45_000;", "export const PRESUPUESTO_MS = 90_000;", "el presupuesto supera el periodo del cron"],
   ["M43", P, "this.reloj() < limite", "this.reloj() <= limite", "se empieza un lote con el presupuesto agotado"],
+  // Trabajo final (NC-11 y A7): defectos típicos del envío interrumpido y del usuario eliminado.
+  ["M44", P, "new Date(ciclo.getTime() - RESERVA_MS)", "new Date(0)", "un envío interrumpido nunca se retoma (NC-11, v0.3.1)"],
+  ["M45", P, "new Date(ciclo.getTime() - RESERVA_MS)", "new Date(ciclo.getTime())", "se retoma un envío que sigue en curso: aviso duplicado"],
+  ["M46", P, "      this.entregadosSinGuardar.set(claveAviso(recordatorio), entrega);\n", "", "una entrega sin guardar se repite al vencer la reserva"],
+  ["M47", P, "      this.entregadosSinGuardar.delete(claveAviso(recordatorio));\n", "", "la entrega guardada se queda en memoria y bloquea un envío futuro"],
+  ["M48", P, "    r.cancelado = true;\n    await this.recordatorios.guardar(r);\n    return sinEnvio(`usuario", "    return sinEnvio(`usuario", "el aviso de un usuario eliminado se retoma sin límite (A7)"],
+  ["M49", P, "    await this.recordatorios.guardar(r);\n    return sinEnvio(`usuario", "    return sinEnvio(`usuario", "la cancelación por usuario eliminado no se guarda"],
 ];
 
 const base = process.cwd();
-let muertos = 0;
-const vivos = [];
 const version = JSON.parse(readFileSync("package.json", "utf8")).version;
 console.log(`=== Análisis de mutantes · v${version} · ${new Date().toISOString()} ===\n`);
-for (const [id, archivo, original, mutado, descripcion] of mutantes) {
+
+/** Copia el proyecto, introduce el defecto, ejecuta la batería completa y devuelve si alguna prueba falló. */
+function probar([id, archivo, original, mutado, descripcion]) {
   const dir = mkdtempSync(join(tmpdir(), "mut-"));
-  cpSync(base, dir, { recursive: true, filter: (s) => !s.includes("node_modules") });
+  cpSync(base, dir, { recursive: true, filter: (s) => !/node_modules|\.git$|reporte|datos$/.test(s.slice(base.length)) });
   const ruta = join(dir, archivo);
   const codigo = readFileSync(ruta, "utf8");
   if (!codigo.includes(original)) throw new Error(`${id}: no se encontró el fragmento a mutar`);
-  writeFileSync(ruta, codigo.replace(original, mutado));
-  const r = spawnSync(process.execPath, ["--test", "test/**/*.test.ts"], { cwd: dir, encoding: "utf8" });
-  const fallos = /ℹ fail (\d+)/.exec(r.stdout)?.[1] ?? "?";
-  const muerto = r.status !== 0;
-  if (muerto) muertos++; else vivos.push(id);
-  console.log(`${id}  ${muerto ? "MUERTO" : "VIVO  "}  pruebas que fallan: ${String(fallos).padStart(2)}  ·  ${descripcion}`);
-  rmSync(dir, { recursive: true, force: true });
+  writeFileSync(ruta, codigo.replace(original, () => mutado));
+  return new Promise((listo) => {
+    execFile(process.execPath, ["--test", "test/**/*.test.ts"], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 26 }, (error, salida) => {
+      const fallos = /ℹ fail (\d+)/.exec(salida)?.[1] ?? "?";
+      rmSync(dir, { recursive: true, force: true });
+      listo({ id, muerto: Boolean(error), linea: `${id}  ${error ? "MUERTO" : "VIVO  "}  pruebas que fallan: ${fallos.padStart(2)}  ·  ${descripcion}` });
+    });
+  });
 }
+
+// Trabajo final: cada mutante usa su propia copia, así que se prueban varios a la vez.
+const resultados = new Array(mutantes.length);
+let siguiente = 0;
+await Promise.all(Array.from({ length: Math.max(1, Math.min(4, availableParallelism() >> 1)) }, async () => {
+  while (siguiente < mutantes.length) {
+    const i = siguiente++;
+    resultados[i] = await probar(mutantes[i]);
+  }
+}));
+for (const { linea } of resultados) console.log(linea);
+const vivos = resultados.filter((r) => !r.muerto).map((r) => r.id);
+const muertos = mutantes.length - vivos.length;
 console.log(`\nMutantes: ${mutantes.length}  ·  muertos: ${muertos}  ·  vivos: ${vivos.length} (${vivos.join(", ") || "ninguno"})`);
 console.log(`Puntuación de mutación: ${((100 * muertos) / mutantes.length).toFixed(1)} %`);
 

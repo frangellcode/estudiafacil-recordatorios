@@ -39,8 +39,10 @@ describe("MT-05 · A1: reserva del lote y registro de envíos", () => {
   it("MT-05.3 el ciclo reserva su lote por 5 minutos", async () => {
     const { p, repo } = await escenario(1);
     const [r] = [...repo.datos.values()];
-    // Un ciclo que toma el aviso y no llega a enviarlo (aquí, porque no encuentra al usuario).
-    const otro = new ProgramadorRecordatorios([new CanalEspia("push")], repo, new UsuariosMemoria([]));
+    // Un ciclo que toma el aviso y no llega a enviarlo (aquí, porque falla la consulta del usuario).
+    const usuarios = new UsuariosMemoria([ana]);
+    usuarios.idsConError.add(1);
+    const otro = new ProgramadorRecordatorios([new CanalEspia("push")], repo, usuarios);
     await otro.procesarPendientes(despues);
     assert.equal(r.reservadoHasta?.getTime(), despues.getTime() + 5 * MINUTO);
     assert.equal((await p.procesarPendientes(enMin(1))).length, 0);
@@ -63,8 +65,9 @@ describe("MT-05 · A1: reserva del lote y registro de envíos", () => {
     const [r] = [...repo.datos.values()];
     r.enviado = false;                          // lo que quedó en la BD
     const [res] = await p.procesarPendientes(enMin(6));
-    assert.equal(res.detalle, "otro ciclo ya está enviando este aviso");
-    assert.equal(canal.llamadas, 1);
+    assert.equal(res.exito, true);
+    assert.equal(r.enviado, true);              // NC-11: ahora se completa el guardado que faltaba
+    assert.equal(canal.llamadas, 1);            // sin repetir el envío
   });
 
   it("MT-05.6 un intento fallido libera la reserva y el registro de envios para el próximo ciclo", async () => {
