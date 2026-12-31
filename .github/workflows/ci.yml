@@ -3,6 +3,7 @@
 #   1. Integración del cambio  → instala el entorno exacto, revisa las convenciones de rama y commits
 #                                (Semana VII) y verifica que el cambio compila (tipos).
 #   2. Pruebas                 → batería completa + cobertura mínima del 100 % (líneas, ramas, funciones).
+#      Aplicación              → la aplicación web por HTTP contra un PostgreSQL real (trabajo final).
 #   3. Calidad                 → complejidad ciclomática ≤ 5 (meta A3) y mutación ≥ 90 % (meta A4).
 #   4. Resultados              → resumen en la ejecución y reportes descargables.
 # Si una etapa falla, el pull request queda en rojo y no se debe integrar a main.
@@ -102,6 +103,38 @@ jobs:
           name: reporte-pruebas
           path: reporte/
 
+  aplicacion:
+    name: 2 · Aplicación con PostgreSQL
+    needs: integracion
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: mkdir -p reporte
+
+      - name: Flujo completo de la aplicación (cobertura mínima 95 %)
+        env:
+          BD_URL: postgres://postgres:ci@127.0.0.1:5432/postgres
+        run: npm run ci:app 2>&1 | tee reporte/aplicacion.txt
+
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reporte-aplicacion
+          path: reporte/
+
   calidad:
     name: 3 · Calidad (complejidad y mutación)
     needs: integracion
@@ -129,7 +162,7 @@ jobs:
 
   resultados:
     name: 4 · Resultados
-    needs: [integracion, pruebas, calidad]
+    needs: [integracion, pruebas, aplicacion, calidad]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -149,6 +182,7 @@ jobs:
         env:
           ETAPA_INTEGRACION: ${{ needs.integracion.result }}
           ETAPA_PRUEBAS: ${{ needs.pruebas.result }}
+          ETAPA_APLICACION: ${{ needs.aplicacion.result }}
           ETAPA_CALIDAD: ${{ needs.calidad.result }}
         run: node ci/resumen.mjs reporte | tee reporte/resumen.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -161,7 +195,7 @@ jobs:
 
       - name: Veredicto
         run: |
-          if [ "${{ needs.integracion.result }}" != "success" ] || [ "${{ needs.pruebas.result }}" != "success" ] || [ "${{ needs.calidad.result }}" != "success" ]; then
+          if [ "${{ needs.integracion.result }}" != "success" ] || [ "${{ needs.pruebas.result }}" != "success" ] || [ "${{ needs.aplicacion.result }}" != "success" ] || [ "${{ needs.calidad.result }}" != "success" ]; then
             echo "::error::El cambio NO cumple los criterios de integración. Revisar el resumen."
             exit 1
           fi
