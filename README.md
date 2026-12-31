@@ -2,8 +2,8 @@
 
 [![CI · Programador de Recordatorios](https://github.com/frangellcode/estudiafacil-recordatorios/actions/workflows/ci.yml/badge.svg)](https://github.com/frangellcode/estudiafacil-recordatorios/actions/workflows/ci.yml)
 
-Componente de EstudiaFácil que avisa al estudiante antes de que venza una tarea (RF-03) y
-reprograma o cancela el aviso cuando la tarea cambia (RF-04). Proyecto de Ingeniería de Software II (UAPA).
+Aplicación y componente de EstudiaFácil que avisan al estudiante antes de que venza una tarea (RF-03) y
+reprograman o cancelan el aviso cuando la tarea cambia (RF-04). Proyecto de Ingeniería de Software II (UAPA).
 
 | Versión | Unidad / semana | Cambio |
 |---|---|---|
@@ -13,6 +13,7 @@ reprograma o cancela el aviso cuando la tarea cambia (RF-04). Proyecto de Ingeni
 | v0.2.3 | Semana VI | A5: máximo 5 intentos de envío, integrado con CI |
 | v0.3.0 | Semana VII | A1 reserva del lote + envíos únicos; A2 concurrencia 10, timeout y circuit breaker; gestión de configuración |
 | v0.3.1 | Semana VIII | A6: el ciclo vacía la cola por lotes (3 000 avisos en unos 17 s); monitor con PostgreSQL |
+| **v1.0.0** | Proyecto Final | Aplicación web; NC-11 (envío interrumpido) y A7 (usuario eliminado) corregidos; CI con PostgreSQL |
 
 ## Ejecutar la aplicación
 
@@ -48,8 +49,8 @@ npm run ci:mutantes
 ## Integración continua
 
 `.github/workflows/ci.yml` se ejecuta en cada push a `main` y en cada pull request:
-integración (dependencias fijadas + `tsc`), pruebas con cobertura 100 %, calidad
-(CC ≤ 5 y mutación ≥ 90 %) y resultados (resumen y reportes descargables).
+integración (dependencias fijadas + `tsc`), pruebas con cobertura 100 %, aplicación contra
+PostgreSQL 18, calidad (CC ≤ 5 y mutación ≥ 90 %) y resultados (resumen y reportes descargables).
 
 ## Monitoreo
 

@@ -5,21 +5,25 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 
 ## [Sin publicar]
 
-### Agregado (v1.0.0)
+## [1.0.0] - 2026-12-31
+
+Primera versión con aplicación ejecutable. Es la versión del Proyecto Final.
+
+### Agregado
 - Aplicación web (`npm start`): crear, reprogramar, completar y eliminar tareas, ver los avisos recibidos,
   simular la caída de un servicio, adelantar el reloj y medir un pico de 3 000 avisos.
 - Repositorios sobre PostgreSQL en `app/datos/`, con migraciones automáticas. Sin `BD_URL` se usa PostgreSQL
   integrado (PGlite), así que no hay que instalar una base de datos.
 - Pruebas de la aplicación por HTTP (`npm run ci:app`) y etapa de la CI que las ejecuta contra PostgreSQL 18.
 
-### Corregido (v1.0.0)
+### Corregido
 - NC-11: si el proceso se caía después de registrar un envío y antes de entregarlo, el aviso no salía
   nunca. Ahora se retoma cuando vence la reserva (5 minutos).
 - NC-06: si la base de datos falla después de una entrega, el siguiente ciclo completa el guardado sin
   repetir el envío.
 - A7: el aviso de un usuario eliminado se cancela en el primer ciclo, en vez de tomarse cada 5 minutos.
 
-### Cambiado (v1.0.0)
+### Cambiado
 - `RepositorioRecordatorios.registrarEnvio()` recibe la hora del ciclo y la hora desde la que un registro se
   considera abandonado.
 - El análisis de mutantes prueba varios a la vez.
@@ -68,7 +72,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 ### Corregido
 - Diez no conformidades de la Unidad III (NC-01 a NC-10). Línea base de métricas de la Unidad IV.
 
-[Sin publicar]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.3.1...HEAD
+[Sin publicar]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.3.1...v1.0.0
 [0.3.1]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.2.2...v0.2.3
