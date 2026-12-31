@@ -72,7 +72,7 @@ describe("MT-05 · A1: reserva del lote y registro de envíos", () => {
     const { p, repo } = await escenario(1, canal);
     const [r] = [...repo.datos.values()];
     await p.procesarPendientes(despues);
-    assert.equal(r.reservadoHasta, undefined);
+    assert.equal(r.reservadoHasta?.getTime(), despues.getTime() + 30_000); // A6: antes quedaba en undefined
     assert.equal(repo.envios.size, 0);
     await p.procesarPendientes(enMin(1));       // el siguiente minuto lo reintenta (A5)
     assert.equal(canal.llamadas, 2);

@@ -29,6 +29,16 @@ npm run ci:mutantes
 integración (dependencias fijadas + `tsc`), pruebas con cobertura 100 %, calidad
 (CC ≤ 5 y mutación ≥ 90 %) y resultados (resumen y reportes descargables).
 
+## Monitoreo
+
+`npm run monitoreo` ejecuta el ciclo del cron con reloj real contra una base de datos PostgreSQL temporal
+(`BD_URL`, con `pg_stat_statements` activo) y registra el retraso de los avisos, la cola, los errores y el
+consumo de recursos. **Borra el esquema `public` de esa base de datos**: no usar una con datos reales.
+
+```bash
+BD_URL=postgres://usuario@127.0.0.1:5432/monitoreo npm run monitoreo -- src despues reporte/monitoreo 3000
+```
+
 ## Gestión de configuración
 
 `main` está protegida: los cambios entran solo por pull request desde ramas de trabajo

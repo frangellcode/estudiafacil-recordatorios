@@ -12,13 +12,16 @@
     "ci:mutantes": "MUTACION_MIN=90 node metricas/mutantes.mjs",
     "metricas": "node metricas/producto.mjs src v0.3.0",
     "metricas:mutantes": "node metricas/mutantes.mjs",
-    "metricas:rendimiento": "node metricas/rendimiento.ts"
+    "metricas:rendimiento": "node metricas/rendimiento.ts",
+    "monitoreo": "node monitoreo/monitor.ts"
   },
   "engines": {
     "node": ">=23.6"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
+    "@types/pg": "8.23.1",
+    "pg": "8.23.1",
     "typescript": "5.9.3"
   }
 }
