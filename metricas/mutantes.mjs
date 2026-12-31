@@ -75,7 +75,7 @@ console.log(`=== Análisis de mutantes · v${version} · ${new Date().toISOStrin
 /** Copia el proyecto, introduce el defecto, ejecuta la batería completa y devuelve si alguna prueba falló. */
 function probar([id, archivo, original, mutado, descripcion]) {
   const dir = mkdtempSync(join(tmpdir(), "mut-"));
-  cpSync(base, dir, { recursive: true, filter: (s) => !/node_modules|\.git$|reporte|datos$/.test(s.slice(base.length)) });
+  cpSync(base, dir, { recursive: true, filter: (s) => !/^\/(node_modules|\.git|reporte|datos)(\/|$)/.test(s.slice(base.length)) });
   const ruta = join(dir, archivo);
   const codigo = readFileSync(ruta, "utf8");
   if (!codigo.includes(original)) throw new Error(`${id}: no se encontró el fragmento a mutar`);

@@ -1,9 +1,8 @@
-// Repositorios sobre PostgreSQL para el monitoreo: ejecutan las consultas documentadas en
-// bd/migraciones/001_a1_reserva_y_envios.sql contra una base de datos real.
+// Repositorios del componente sobre PostgreSQL. Los usan la aplicación y el monitor.
 
-import type { Pool } from "pg";
-import type { RepositorioRecordatorios, RepositorioUsuarios } from "../src/ProgramadorRecordatorios.ts";
-import type { Recordatorio, Usuario } from "../src/modelos.ts";
+import type { BaseDatos } from "./baseDatos.ts";
+import type { RepositorioRecordatorios, RepositorioUsuarios } from "../../src/ProgramadorRecordatorios.ts";
+import type { Recordatorio, Usuario } from "../../src/modelos.ts";
 
 const aRecordatorio = (f: Record<string, any>): Recordatorio => ({
   idRecordatorio: f.id_recordatorio, idTarea: f.id_tarea, idUsuario: f.id_usuario,
@@ -13,8 +12,8 @@ const aRecordatorio = (f: Record<string, any>): Recordatorio => ({
 });
 
 export class RecordatoriosPostgres implements RepositorioRecordatorios {
-  private readonly bd: Pool;
-  constructor(bd: Pool) { this.bd = bd; }
+  private readonly bd: BaseDatos;
+  constructor(bd: BaseDatos) { this.bd = bd; }
 
   async nuevoId() {
     const { rows } = await this.bd.query("SELECT nextval('recordatorios_id_recordatorio_seq')::int AS id");
@@ -46,11 +45,13 @@ export class RecordatoriosPostgres implements RepositorioRecordatorios {
        RETURNING *`, [ahora, limite, reservaHasta]);
     return rows.map(aRecordatorio);
   }
-  async registrarEnvio(r: Recordatorio) {
-    const { rowCount } = await this.bd.query(
-      "INSERT INTO envios (id_recordatorio, fecha_aviso) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-      [r.idRecordatorio, r.fechaAviso]);
-    return rowCount === 1;
+  /** NC-11: si el registro existe pero quedó abandonado, lo retoma; dos procesos no pueden retomarlo a la vez. */
+  async registrarEnvio(r: Recordatorio, ahora: Date, abandonadoDesde: Date) {
+    const { rows } = await this.bd.query(
+      `INSERT INTO envios (id_recordatorio, fecha_aviso, registrado_en) VALUES ($1, $2, $3)
+       ON CONFLICT (id_recordatorio, fecha_aviso) DO UPDATE SET registrado_en = $3 WHERE envios.registrado_en <= $4
+       RETURNING id_envio`, [r.idRecordatorio, r.fechaAviso, ahora, abandonadoDesde]);
+    return rows.length === 1;
   }
   async anularEnvio(r: Recordatorio) {
     await this.bd.query("DELETE FROM envios WHERE id_recordatorio = $1 AND fecha_aviso = $2", [r.idRecordatorio, r.fechaAviso]);
@@ -58,10 +59,10 @@ export class RecordatoriosPostgres implements RepositorioRecordatorios {
 }
 
 export class UsuariosPostgres implements RepositorioUsuarios {
-  private readonly bd: Pool;
-  constructor(bd: Pool) { this.bd = bd; }
+  private readonly bd: BaseDatos;
+  constructor(bd: BaseDatos) { this.bd = bd; }
   async buscar(id: number): Promise<Usuario | undefined> {
-    const { rows } = await this.bd.query("SELECT * FROM usuarios WHERE id_usuario = $1", [id]);
+    const { rows } = await this.bd.query("SELECT * FROM usuarios WHERE id_usuario = $1 AND eliminado_en IS NULL", [id]);
     const f = rows[0];
     return f && { idUsuario: f.id_usuario, nombre: f.nombre, correo: f.correo ?? undefined, tokenDispositivo: f.token_dispositivo ?? undefined };
   }

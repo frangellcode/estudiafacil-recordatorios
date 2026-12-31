@@ -15,6 +15,8 @@
   },
   "include": [
     "src/**/*.ts",
+    "app/**/*.ts",
+    "test-app/**/*.ts",
     "test/**/*.ts",
     "metricas/**/*.ts",
     "monitoreo/**/*.ts"

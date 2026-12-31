@@ -4,16 +4,18 @@
   "description": "Componente Programador de Recordatorios de EstudiaFácil refactorizado con el patrón Strategy",
   "type": "module",
   "scripts": {
+    "start": "node app/iniciar.ts",
     "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
     "test:cobertura": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-reporter=spec \"test/**/*.test.ts\"",
     "tipos": "tsc -p tsconfig.json",
     "ci:pruebas": "mkdir -p reporte && node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=reporte/pruebas.xml \"test/**/*.test.ts\"",
-    "ci:complejidad": "CC_MAX=5 node metricas/producto.mjs src",
+    "ci:complejidad": "CC_MAX=5 node metricas/producto.mjs src && CC_MAX=5 node metricas/producto.mjs app",
     "ci:mutantes": "MUTACION_MIN=90 node metricas/mutantes.mjs",
     "metricas": "node metricas/producto.mjs src v0.3.1",
     "metricas:mutantes": "node metricas/mutantes.mjs",
     "metricas:rendimiento": "node metricas/rendimiento.ts",
-    "monitoreo": "node monitoreo/monitor.ts"
+    "monitoreo": "node monitoreo/monitor.ts",
+    "ci:app": "node --test --experimental-test-coverage --test-coverage-include=\"app/**\" --test-coverage-exclude=\"app/iniciar.ts\" --test-coverage-exclude=\"app/web/**\" --test-coverage-lines=95 --test-coverage-branches=95 --test-coverage-functions=95 --test-reporter=spec \"test-app/**/*.test.ts\""
   },
   "engines": {
     "node": ">=23.6"
@@ -21,7 +23,10 @@
   "devDependencies": {
     "@types/node": "24.19.4",
     "@types/pg": "8.23.1",
-    "pg": "8.23.1",
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "pg": "8.23.1"
   }
 }
