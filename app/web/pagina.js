@@ -50,7 +50,7 @@ async function pedir(metodo, ruta, cuerpo, exito) {
 }
 
 function estadoAviso(t) {
-  if (t.enviado) return ["enviado", `Aviso enviado por ${CANALES[t.canal].toLowerCase()}`];
+  if (t.enviado) return ["enviado", `Aviso enviado: ${CANALES[t.canal]}`];
   if (t.cancelado) return ["cancelado", "Aviso cancelado"];
   if (t.intentos >= 5) return ["fallo", "No se pudo entregar después de 5 intentos"];
   if (t.intentos > 0) return ["fallo", `Sin entregar, ${t.intentos} de 5 intentos`];

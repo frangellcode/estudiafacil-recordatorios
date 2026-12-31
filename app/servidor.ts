@@ -24,6 +24,7 @@ const RUTAS: [metodo: string, ruta: RegExp, accion: Accion][] = [
 const ARCHIVOS: Record<string, [archivo: string, tipo: string]> = {
   "/": ["index.html", "text/html"],
   "/estilos.css": ["estilos.css", "text/css"],
+  "/icono.svg": ["icono.svg", "image/svg+xml"],
   "/pagina.js": ["pagina.js", "text/javascript"],
 };
 const CUERPO_MAX = 10_000;

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EstudiaFácil</title>
+  <link rel="icon" href="/icono.svg">
   <link rel="stylesheet" href="/estilos.css">
   <script src="/pagina.js" defer></script>
 </head>
@@ -34,6 +35,17 @@
       <ol id="buzon" class="lista"></ol>
     </section>
 
+    <section aria-labelledby="t-monitor" class="monitor">
+      <h2 id="t-monitor">Monitoreo</h2>
+      <dl id="indicadores" class="indicadores"></dl>
+      <table>
+        <caption>Últimos ciclos</caption>
+        <thead><tr><th scope="col">Hora</th><th scope="col">Avisos</th><th scope="col">Entregados</th><th scope="col">Sin entregar</th><th scope="col">Duración</th></tr></thead>
+        <tbody id="ciclos"></tbody>
+      </table>
+      <p id="motor" class="nota"></p>
+    </section>
+
     <section aria-labelledby="t-control" class="control">
       <h2 id="t-control">Control técnico</h2>
       <div class="bloque">
@@ -58,17 +70,6 @@
         <p class="nota">Crea 3 000 avisos que vencen ahora y ejecuta un ciclo.</p>
         <button id="pico">Enviar 3 000 avisos</button>
       </div>
-    </section>
-
-    <section aria-labelledby="t-monitor" class="monitor">
-      <h2 id="t-monitor">Monitoreo</h2>
-      <dl id="indicadores" class="indicadores"></dl>
-      <table>
-        <caption>Últimos ciclos</caption>
-        <thead><tr><th scope="col">Hora</th><th scope="col">Avisos</th><th scope="col">Entregados</th><th scope="col">Sin entregar</th><th scope="col">Duración</th></tr></thead>
-        <tbody id="ciclos"></tbody>
-      </table>
-      <p id="motor" class="nota"></p>
     </section>
   </main>
 
