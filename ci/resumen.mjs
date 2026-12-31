@@ -10,6 +10,7 @@ const buscar = (texto, re) => re.exec(texto)?.[1];
 const icono = (r) => ({ success: "✅", failure: "❌", cancelled: "⏹️", skipped: "⏭️" })[r] ?? "❔";
 
 const pruebas = leer("pruebas.txt");
+const aplicacion = leer("aplicacion.txt");
 const complejidad = leer("complejidad.txt");
 const mutantes = leer("mutantes.txt");
 const integracion = leer("integracion.txt");
@@ -29,11 +30,12 @@ const filas = [
   ["1 · Integración del cambio", e.ETAPA_INTEGRACION, "Dependencias fijadas y verificación de tipos (tsc)", "Sin errores de compilación"],
   ["2 · Pruebas", e.ETAPA_PRUEBAS, total ? `${pasan} de ${total} pruebas pasan · ${fallan} fallan` : "sin datos", "0 pruebas fallidas"],
   ["2 · Cobertura (líneas / ramas / funciones)", e.ETAPA_PRUEBAS, cobertura ? `${cobertura[1]} / ${cobertura[2]} / ${cobertura[3]} %` : "sin datos", "100 / 100 / 100 %"],
+  ["2 · Aplicación con PostgreSQL", e.ETAPA_APLICACION, buscar(aplicacion, /ℹ tests (\d+)/) ? `${buscar(aplicacion, /ℹ pass (\d+)/)} de ${buscar(aplicacion, /ℹ tests (\d+)/)} pruebas pasan` : "sin datos", "0 pruebas fallidas; cobertura ≥ 95 %"],
   ["3 · Complejidad ciclomática", e.ETAPA_CALIDAD, ccMax ? `máxima ${ccMax} · media ${ccMedia}` : "sin datos", "Ninguna función con CC > 5"],
   ["3 · Mutación", e.ETAPA_CALIDAD, mutacion ? `${mutacion} · vivos: ${vivos}` : "sin datos", "≥ 90 %"],
 ];
 
-const ok = [e.ETAPA_INTEGRACION, e.ETAPA_PRUEBAS, e.ETAPA_CALIDAD].every((r) => r === "success");
+const ok = [e.ETAPA_INTEGRACION, e.ETAPA_PRUEBAS, e.ETAPA_APLICACION, e.ETAPA_CALIDAD].every((r) => r === "success");
 console.log(`## ${ok ? "✅ El cambio se puede integrar" : "❌ El cambio NO se puede integrar"}\n`);
 console.log("```\n" + integracion.split("\n").slice(0, 3).join("\n") + "\n```\n");
 console.log("| Etapa | Estado | Resultado obtenido | Criterio |\n|---|:---:|---|---|");

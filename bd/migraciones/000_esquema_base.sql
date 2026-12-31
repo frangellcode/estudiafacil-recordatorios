@@ -1,6 +1,4 @@
--- Tablas mínimas de EstudiaFácil que usa el Programador de Recordatorios, antes de la migración 001.
--- Solo para la base de datos temporal del monitoreo.
-CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+-- Tablas de EstudiaFácil que usa el Programador de Recordatorios, antes de la migración 001.
 
 CREATE TABLE usuarios (
   id_usuario        serial PRIMARY KEY,

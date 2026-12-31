@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EstudiaFácil</title>
+  <link rel="icon" href="/icono.svg">
+  <link rel="stylesheet" href="/estilos.css">
+  <script src="/pagina.js" defer></script>
+</head>
+<body>
+  <header class="barra">
+    <h1>EstudiaFácil</h1>
+    <p id="reloj" class="reloj"></p>
+  </header>
+  <p id="mensaje" class="mensaje" role="status" aria-live="polite" hidden></p>
+
+  <main class="columnas">
+    <section aria-labelledby="t-tareas" class="tareas">
+      <h2 id="t-tareas">Tareas</h2>
+      <form id="nueva" class="formulario">
+        <label>Estudiante <select name="idUsuario" required></select></label>
+        <label>Materia <input name="materia" maxlength="120" required></label>
+        <label class="ancho">Título <input name="titulo" maxlength="120" required></label>
+        <label>Fecha límite <input name="fechaLimite" type="datetime-local" required></label>
+        <label>Avisar (horas antes) <input name="horasAntes" type="number" min="1" max="168" value="24" required></label>
+        <button class="principal">Agregar tarea</button>
+      </form>
+      <ul id="lista" class="lista"></ul>
+    </section>
+
+    <section aria-labelledby="t-buzon" class="buzon">
+      <h2 id="t-buzon">Avisos recibidos</h2>
+      <p class="nota">Lo que llegaría al teléfono o al correo. Los servicios externos son simulados.</p>
+      <ol id="buzon" class="lista"></ol>
+    </section>
+
+    <section aria-labelledby="t-monitor" class="monitor">
+      <h2 id="t-monitor">Monitoreo</h2>
+      <dl id="indicadores" class="indicadores"></dl>
+      <table>
+        <caption>Últimos ciclos</caption>
+        <thead><tr><th scope="col">Hora</th><th scope="col">Avisos</th><th scope="col">Entregados</th><th scope="col">Sin entregar</th><th scope="col">Duración</th></tr></thead>
+        <tbody id="ciclos"></tbody>
+      </table>
+      <p id="motor" class="nota"></p>
+    </section>
+
+    <section aria-labelledby="t-control" class="control">
+      <h2 id="t-control">Control técnico</h2>
+      <div class="bloque">
+        <h3>Tiempo</h3>
+        <p class="nota">El ciclo de envío corre solo cada minuto.</p>
+        <div class="botones">
+          <button data-minutos="60">Adelantar 1 hora</button>
+          <button data-minutos="1440">Adelantar 1 día</button>
+          <button id="ciclo">Ejecutar ciclo ahora</button>
+        </div>
+      </div>
+      <div class="bloque">
+        <h3>Servicios</h3>
+        <div id="servicios" class="botones"></div>
+      </div>
+      <div class="bloque">
+        <h3>Estudiantes</h3>
+        <div id="usuarios" class="botones"></div>
+      </div>
+      <div class="bloque">
+        <h3>Prueba de carga</h3>
+        <p class="nota">Crea 3 000 avisos que vencen ahora y ejecuta un ciclo.</p>
+        <button id="pico">Enviar 3 000 avisos</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="edicion" aria-labelledby="t-edicion">
+    <form method="dialog" class="formulario">
+      <h2 id="t-edicion" class="ancho">Cambiar fecha</h2>
+      <label class="ancho">Nueva fecha límite <input name="fechaLimite" type="datetime-local" required></label>
+      <label class="ancho">Avisar (horas antes) <input name="horasAntes" type="number" min="1" max="168" required></label>
+      <button value="cancelar" formnovalidate>Cancelar</button>
+      <button value="guardar" class="principal">Guardar</button>
+    </form>
+  </dialog>
+</body>
+</html>

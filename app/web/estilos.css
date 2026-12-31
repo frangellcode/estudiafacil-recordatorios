@@ -1,0 +1,62 @@
+:root {
+  --tinta: #17212e; --suave: #55637a; --linea: #d8dfe9; --fondo: #f4f6fa; --papel: #fff;
+  --azul: #1f5fae; --verde: #1b6e45; --rojo: #b3261e; --ambar: #8a5200;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); color: var(--tinta); font: 16px/1.5 system-ui, sans-serif; }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+h1 { font-size: 1.375rem; }
+h2 { font-size: 1.125rem; }
+h3 { font-size: 1rem; }
+[hidden] { display: none !important; }
+
+.barra { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 24px; padding: 14px 24px; background: var(--papel); border-bottom: 1px solid var(--linea); }
+.reloj, .nota { color: var(--suave); }
+.reloj { font-variant-numeric: tabular-nums; }
+.nota { font-size: .875rem; }
+.mensaje { position: fixed; z-index: 1; left: 50%; bottom: 24px; translate: -50% 0; max-width: calc(100vw - 32px); padding: 10px 18px; border-radius: 8px; background: var(--tinta); color: #fff; }
+.mensaje.error { background: var(--rojo); }
+
+.columnas { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px; max-width: 1280px; margin: 0 auto; padding: 20px 24px 72px; align-items: start; grid-template-rows: auto 1fr; }
+.tareas { grid-row: span 2; }
+.control { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); align-items: start; }
+.control h2 { grid-column: 1 / -1; }
+section { display: grid; gap: 14px; padding: 18px 20px; background: var(--papel); border: 1px solid var(--linea); border-radius: 10px; }
+@media (max-width: 860px) { .columnas { grid-template-columns: minmax(0, 1fr); padding: 16px 16px 72px; } .tareas { grid-row: auto; } }
+
+.formulario { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+.ancho { grid-column: 1 / -1; }
+label { display: grid; gap: 4px; font-size: .875rem; font-weight: 600; }
+input, select, button { min-height: 40px; min-width: 0; font: inherit; border: 1px solid #8b98ab; border-radius: 6px; background: var(--papel); color: inherit; }
+input, select { width: 100%; padding: 6px 10px; font-weight: 400; }
+button { padding: 6px 14px; cursor: pointer; }
+button:hover { background: #edf2f9; }
+button:disabled { opacity: .55; cursor: progress; }
+.principal { background: var(--azul); border-color: var(--azul); color: #fff; font-weight: 600; }
+.principal:hover { background: #174a8a; }
+:focus-visible { outline: 3px solid #6aa5ee; outline-offset: 2px; }
+
+.lista { display: grid; list-style: none; }
+.lista > li { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--linea); overflow-wrap: anywhere; }
+.titulo { font-weight: 600; }
+.completada .titulo { text-decoration: line-through; color: var(--suave); }
+.estado { font-size: .9375rem; }
+.estado.enviado, .canal { color: var(--verde); }
+.estado.fallo { color: var(--ambar); }
+.estado.cancelado { color: var(--suave); }
+.canal { font-size: .875rem; font-weight: 600; }
+.botones { display: flex; flex-wrap: wrap; gap: 8px; }
+.bloque { display: grid; gap: 8px; justify-items: start; }
+.caido { border-color: var(--rojo); color: var(--rojo); font-weight: 600; }
+
+.indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 12px 8px; }
+.indicadores div { display: flex; flex-direction: column-reverse; }
+.indicadores dt { font-size: .875rem; color: var(--suave); }
+.indicadores dd { font-size: 1.5rem; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
+table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+caption { text-align: left; font-weight: 600; padding-bottom: 6px; }
+th, td { padding: 6px 4px; text-align: right; border-top: 1px solid var(--linea); }
+th:first-child, td:first-child { text-align: left; }
+dialog { width: min(420px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--linea); border-radius: 10px; color: inherit; }
+dialog::backdrop { background: rgb(23 33 46 / .45); }
+#nueva .principal { grid-column: 1 / -1; }

@@ -8,12 +8,13 @@
 // <carpeta src> permite medir dos versiones del componente con el mismo monitor.
 // CUIDADO: borra y vuelve a crear el esquema public de esa base de datos.
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
-import { RecordatoriosPostgres, UsuariosPostgres } from "./repositoriosPostgres.ts";
+import { migrar } from "../app/datos/baseDatos.ts";
+import { RecordatoriosPostgres, UsuariosPostgres } from "../app/datos/repositorios.ts";
 
 const [src, etiqueta, salida, avisos = "3000"] = process.argv.slice(2);
 if (!src || !etiqueta || !salida || !process.env.BD_URL) throw new Error("Faltan argumentos o BD_URL");
@@ -29,10 +30,8 @@ const lineas: string[] = [];
 const log = (t = "") => { console.log(t); lineas.push(t); };
 
 const bd = new pg.Pool({ connectionString: process.env.BD_URL, max: 12 });
-const raiz = resolve(import.meta.dirname, "..");
-await bd.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public; DROP EXTENSION IF EXISTS pg_stat_statements;");
-await bd.query(readFileSync(join(raiz, "monitoreo/esquema_base.sql"), "utf8"));
-await bd.query(readFileSync(join(raiz, "bd/migraciones/001_a1_reserva_y_envios.sql"), "utf8"));
+await bd.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public; DROP EXTENSION IF EXISTS pg_stat_statements; CREATE EXTENSION pg_stat_statements;");
+await migrar({ query: (q, v) => bd.query(q, v), ejecutar: (q) => bd.query(q) });
 await bd.query(`INSERT INTO usuarios (nombre, correo, token_dispositivo)
   SELECT 'Est' || i, 'e' || i || '@ejemplo.test', 'tok-' || i FROM generate_series(1, ${N}) i`);
 await bd.query(`INSERT INTO recordatorios (id_tarea, id_usuario, titulo_tarea, horas_antes, fecha_aviso, mensaje, enviado, canal_usado)
