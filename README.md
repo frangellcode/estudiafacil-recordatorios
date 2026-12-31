@@ -14,12 +14,33 @@ reprograma o cancela el aviso cuando la tarea cambia (RF-04). Proyecto de Ingeni
 | v0.3.0 | Semana VII | A1 reserva del lote + envíos únicos; A2 concurrencia 10, timeout y circuit breaker; gestión de configuración |
 | v0.3.1 | Semana VIII | A6: el ciclo vacía la cola por lotes (3 000 avisos en unos 17 s); monitor con PostgreSQL |
 
-## Uso
+## Ejecutar la aplicación
+
+Solo hace falta [Node.js](https://nodejs.org) 24 o superior.
 
 ```bash
 npm ci
-npm test              # batería completa
+npm start             # abre http://localhost:3000
+```
+
+Los datos se guardan en la carpeta `datos/`; para empezar de cero, detén la aplicación y bórrala. Con
+`BD_URL=postgres://...` usa un servidor PostgreSQL, y con `PUERTO=8080` cambia el puerto. Firebase, la
+notificación local y el correo son simulados: la pantalla muestra lo que habría recibido el estudiante.
+
+| Carpeta | Contenido |
+|---|---|
+| `src/` | El componente: Programador de Recordatorios, canales y resiliencia |
+| `app/` | La aplicación: servidor, cron, gestor de tareas, repositorios y página |
+| `bd/migraciones/` | Esquema de la base de datos |
+| `test/`, `test-app/` | Pruebas del componente y de la aplicación |
+| `metricas/`, `monitoreo/`, `ci/` | Complejidad, mutación, carga e integración continua |
+
+## Pruebas
+
+```bash
+npm test              # batería del componente
 npm run ci:pruebas    # pruebas + cobertura mínima 100 %
+npm run ci:app        # aplicación por HTTP, con el SQL real
 npm run ci:complejidad
 npm run ci:mutantes
 ```

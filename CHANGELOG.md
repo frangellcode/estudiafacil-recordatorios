@@ -5,6 +5,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 
 ## [Sin publicar]
 
+### Agregado (v1.0.0)
+- Aplicación web (`npm start`): crear, reprogramar, completar y eliminar tareas, ver los avisos recibidos,
+  simular la caída de un servicio, adelantar el reloj y medir un pico de 3 000 avisos.
+- Repositorios sobre PostgreSQL en `app/datos/`, con migraciones automáticas. Sin `BD_URL` se usa PostgreSQL
+  integrado (PGlite), así que no hay que instalar una base de datos.
+- Pruebas de la aplicación por HTTP (`npm run ci:app`) y etapa de la CI que las ejecuta contra PostgreSQL 18.
+
 ### Corregido (v1.0.0)
 - NC-11: si el proceso se caía después de registrar un envío y antes de entregarlo, el aviso no salía
   nunca. Ahora se retoma cuando vence la reserva (5 minutos).
