@@ -12,6 +12,7 @@ reprograma o cancela el aviso cuando la tarea cambia (RF-04). Proyecto de Ingeni
 | v0.2.2 | Semana V | Mantenimiento A3/A4: refactor de `enviarAviso()` y mutación 100 % |
 | v0.2.3 | Semana VI | A5: máximo 5 intentos de envío, integrado con CI |
 | v0.3.0 | Semana VII | A1 reserva del lote + envíos únicos; A2 concurrencia 10, timeout y circuit breaker; gestión de configuración |
+| v0.3.1 | Semana VIII | A6: el ciclo vacía la cola por lotes (3 000 avisos en unos 17 s); monitor con PostgreSQL |
 
 ## Uso
 

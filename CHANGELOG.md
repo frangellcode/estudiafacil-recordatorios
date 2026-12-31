@@ -5,19 +5,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 
 ## [Sin publicar]
 
-### Cambiado (v0.3.1)
+### Pendiente (v0.4.0)
+- Cancelar los avisos de un usuario eliminado (hoy quedan reservados y se reintentan cada 5 minutos; revisión del PR #3).
+
+## [0.3.1] - 2026-12-31
+
+### Cambiado
 - A6: el ciclo del cron toma lotes de 500 hasta vaciar la cola, con un presupuesto de 45 s. Un aviso
   que falla espera 30 s y se reintenta en el próximo ciclo, no en el mismo.
 
-### Agregado (v0.3.1)
+### Agregado
 - Monitoreo del ciclo del cron contra PostgreSQL (`monitoreo/monitor.ts`, `npm run monitoreo`).
 
 ### Nota sobre la v0.3.0
 - La cifra "3 000 avisos en 16.7 s" se midió en la rama de A2, antes de integrarla con A1. La v0.3.0
   publicada procesa como máximo 500 avisos por ciclo (`LOTE_MAX`). A6 lo corrige.
-
-### Pendiente (v0.4.0)
-- Cancelar los avisos de un usuario eliminado (hoy quedan reservados y se reintentan cada 5 minutos; revisión del PR #3).
 
 ## [0.3.0] - 2026-12-09
 
@@ -50,7 +52,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 ### Corregido
 - Diez no conformidades de la Unidad III (NC-01 a NC-10). Línea base de métricas de la Unidad IV.
 
-[Sin publicar]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.3.0...HEAD
+[Sin publicar]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/frangellcode/estudiafacil-recordatorios/compare/v0.2.1...v0.2.2
